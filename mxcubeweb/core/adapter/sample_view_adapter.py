@@ -1,5 +1,6 @@
 import io
 import logging
+import time
 from threading import Lock
 from typing import ClassVar
 
@@ -18,6 +19,11 @@ from mxcubeweb.core.util.convertutils import (
 )
 
 logger = logging.getLogger("MX3.HWR")
+
+# Shape fields that change when a shape only moves (Grid.as_dict derives x1/y1
+# from the screen position)
+POSITION_KEYS = ("screenCoord", "fade", "state", "x1", "y1")
+POSITIONS_KEYFRAME_S = 2.0
 
 resource_handler_config = ResourceHandlerConfigModel(
     name="sample_view",
@@ -57,6 +63,8 @@ class SampleViewAdapter(AdapterBase):
         self._error = False
         self._click_lock = Lock()
         self._click_in_progress = False
+        self._sent_static_shapes = None
+        self._last_full_shapes_emit = 0.0
 
         self._ho.connect("shapesChanged", self._emit_shapes_updated)
         self._ho.connect("newGridResult", self._handle_grid_result)
@@ -166,13 +174,45 @@ class SampleViewAdapter(AdapterBase):
         )
 
     def _emit_shapes_updated(self):
+        """Send the shapes to the browsers, stamped with the server time (the
+        overlay interpolates between these samples, see overlayMotion.js).
+
+        While shapes only move (a mesh being rastered, a rotation) only their
+        positions are sent; a full update goes out when anything else changed,
+        and every POSITIONS_KEYFRAME_S anyway so that a browser that cleared or
+        missed its shapes gets them back.
+        """
+        now = time.time()
         shape_dict = {}
 
         for shape in self._ho.get_shapes():
             _s = to_camel(shape.as_dict())
             shape_dict.update({shape.id: _s})
 
-        self.app.server.emit("update_shapes", {"shapes": shape_dict}, namespace="/hwr")
+        static = {
+            sid: {k: v for k, v in s.items() if k not in POSITION_KEYS}
+            for sid, s in shape_dict.items()
+        }
+        if (
+            static == self._sent_static_shapes
+            and now - self._last_full_shapes_emit < POSITIONS_KEYFRAME_S
+        ):
+            positions = {
+                sid: {k: s[k] for k in POSITION_KEYS if k in s}
+                for sid, s in shape_dict.items()
+            }
+            self.app.server.emit(
+                "update_shape_positions",
+                {"t": now, "positions": positions},
+                namespace="/hwr",
+            )
+            return
+
+        self._sent_static_shapes = static
+        self._last_full_shapes_emit = now
+        self.app.server.emit(
+            "update_shapes", {"t": now, "shapes": shape_dict}, namespace="/hwr"
+        )
 
     def _handle_grid_result(self, shape):
         self.app.server.emit(

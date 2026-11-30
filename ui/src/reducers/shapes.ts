@@ -99,6 +99,17 @@ const shapesSlice = createSlice({
     addShape(state, action: PayloadAction<Shape>) {
       state.shapes[action.payload.id] = action.payload;
     },
+    // Only the moving fields of shapes already known (update_shape_positions)
+    updateShapePositions(
+      state,
+      action: PayloadAction<Record<string, Partial<Shape>>>,
+    ) {
+      Object.entries(action.payload).forEach(([id, position]) => {
+        if (id in state.shapes) {
+          Object.assign(state.shapes[id], position);
+        }
+      });
+    },
     updateShapes(state, action: PayloadAction<Shape[]>) {
       action.payload.forEach((shape) => {
         state.shapes[shape.id] = shape;
@@ -121,8 +132,14 @@ const shapesSlice = createSlice({
   },
 });
 
-export const { setShapes, addShape, updateShapes, deleteShape, setOverlay } =
-  shapesSlice.actions;
+export const {
+  setShapes,
+  addShape,
+  updateShapePositions,
+  updateShapes,
+  deleteShape,
+  setOverlay,
+} = shapesSlice.actions;
 
 function selectShapesById(state: { shapes: ShapesState }) {
   return state.shapes.shapes;

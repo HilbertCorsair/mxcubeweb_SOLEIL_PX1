@@ -38,6 +38,7 @@ import {
   updateGphlWorkflowParametersDialog,
 } from './actions/workflow';
 import { processChatMessageRecord } from './components/ChatComponent/chatMessages';
+import { addSample } from './components/SampleView/overlayMotion';
 import { CENTRING_METHOD } from './constants';
 import { addLogRecord } from './reducers/logger';
 import { setStatus } from './reducers/queue';
@@ -56,7 +57,11 @@ import {
   showVideoMessageOverlay,
   startClickCentring as startClickCentringAction,
 } from './reducers/sampleview';
-import { setShapes, updateShapes } from './reducers/shapes';
+import {
+  setShapes,
+  updateShapePositions,
+  updateShapes,
+} from './reducers/shapes';
 import { setEnergyScanResult } from './reducers/taskResult';
 import { hideWaitDialog, showWaitDialog } from './reducers/waitDialog';
 import { store } from './store';
@@ -138,8 +143,16 @@ class ServerIO {
       dispatch(updateMotorState(record.name, record.state));
     });
 
+    // Shape positions are also kept as timed samples, between which the
+    // overlay slides (components/SampleView/overlayMotion.js)
     this.hwrSocket.on('update_shapes', (record) => {
+      addSample(record.t, record.shapes);
       dispatch(setShapes(record.shapes));
+    });
+
+    this.hwrSocket.on('update_shape_positions', (record) => {
+      addSample(record.t, record.positions);
+      dispatch(updateShapePositions(record.positions));
     });
 
     this.hwrSocket.on('abort_centring', () => {

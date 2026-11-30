@@ -24,6 +24,7 @@ import SampleControls from '../SampleControls/SampleControls';
 import DrawGridPlugin from './DrawGridPlugin';
 import { GridGroup } from './FabricObjects/gridGroup.js';
 import GridForm from './GridForm';
+import { moving, positionAt } from './overlayMotion.js';
 import styles from './SampleImage.module.css';
 import {
   makeCentringHorizontalLine,
@@ -34,6 +35,31 @@ import {
   makeTwoDPoints,
 } from './shapes';
 import VideoPlayer from './VideoPlayer';
+
+// While shapes slide between position samples, about 30 frames a second: each
+// frame rebuilds the overlay on the thread that also decodes the video
+const MOTION_FRAME_MS = 33;
+
+// The shapes as drawn now: positions interpolated between the server samples
+// (see overlayMotion.js), everything else from the props
+function shapesAt(shapes, now) {
+  return Object.fromEntries(
+    Object.entries(shapes).map(([id, shape]) => {
+      const p = positionAt(id, now);
+      return [
+        id,
+        p
+          ? {
+              ...shape,
+              screenCoord: p.screenCoord,
+              fade: p.fade ?? shape.fade,
+              state: p.state ?? shape.state,
+            }
+          : shape,
+      ];
+    }),
+  );
+}
 
 Group.ownDefaults = {
   ...Group.ownDefaults,
@@ -125,6 +151,7 @@ class SampleImage extends React.Component {
   }
 
   componentWillUnmount() {
+    cancelAnimationFrame(this.motionFrame);
     if (this.canvas) {
       this.canvas.dispose();
     }
@@ -771,6 +798,7 @@ class SampleImage extends React.Component {
   }
 
   renderSampleView() {
+    const started = performance.now();
     const {
       imageRatio,
       beamPosition,
@@ -778,13 +806,13 @@ class SampleImage extends React.Component {
       beamSize,
       clickCentring,
       distancePoints,
-      points,
-      twoDPoints,
-      lines,
-      grids,
       pixelsPerMm,
       sourceScale,
     } = this.props;
+    const points = shapesAt(this.props.points, started);
+    const twoDPoints = shapesAt(this.props.twoDPoints, started);
+    const lines = shapesAt(this.props.lines, started);
+    const grids = shapesAt(this.props.grids, started);
 
     // Cleared, rebuilt and painted in this one task: fabric clears the pixels
     // at once but would only paint the added objects on the next animation
@@ -878,6 +906,19 @@ class SampleImage extends React.Component {
     this.canvas.setActiveObject(sel);
     this.canvas.renderOnAddRemove = true;
     this.canvas.renderAll();
+
+    // Still sliding between position samples: draw again on a later frame
+    cancelAnimationFrame(this.motionFrame);
+    if (moving(started)) {
+      const next = (frameTime) => {
+        if (frameTime - started < MOTION_FRAME_MS) {
+          this.motionFrame = requestAnimationFrame(next);
+        } else {
+          this.renderSampleView();
+        }
+      };
+      this.motionFrame = requestAnimationFrame(next);
+    }
   }
 
   render() {
