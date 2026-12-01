@@ -164,6 +164,9 @@ export default class SampleImage extends React.Component {
     // Resize callbacks pass an event / entries: always fit to the current props
     this.onResize = () => this.setImageRatio();
     this.onVideoDecode = this.onVideoDecode.bind(this);
+    // The menu beside a freshly centred (TMP) point, hidden once used
+    this.pointMenuRef = React.createRef();
+    this.state = { pointMenuDismissed: null };
   }
 
   componentDidMount() {
@@ -794,11 +797,14 @@ export default class SampleImage extends React.Component {
     const focus = hardwareObjects[focusProps?.attribute] ?? focusProps ?? {};
     const zoom = hardwareObjects[zoomProps?.attribute] ?? zoomProps ?? {};
 
+    // The PX1 Smargon axes report the Tango state: STANDBY is ready
+    const omegaReady = [HW_STATE.READY, 'STANDBY'].includes(omega.state);
+
     if (
       !keyPressed &&
       this.props.centringEnabled &&
       !this.props.clickCentring &&
-      omega.state === HW_STATE.READY
+      omegaReady
     ) {
       // Plain scroll on the OAV camera (outside 3-click centring): spin the
       // sample.
@@ -809,7 +815,7 @@ export default class SampleImage extends React.Component {
         // scroll up -> clockwise -> increase omega
         setAttribute(omegaProps.attribute, omega.value + WHEEL_ROTATE_CW_DEG);
       }
-    } else if (keyPressed === 'r' && omega.state === HW_STATE.READY) {
+    } else if (keyPressed === 'r' && omegaReady) {
       if (e.deltaY > 0) {
         setAttribute(omegaProps.attribute, omega.value + omegaProps.step);
       } else if (e.deltaY < 0) {
@@ -1190,6 +1196,8 @@ export default class SampleImage extends React.Component {
     this.canvas.renderOnAddRemove = false;
     this.drawCanvas(imageRatio, sourceScale);
 
+    this.placePointMenu(points, imageRatio);
+
     // Non-OAV cameras have no centring geometry: show the raw video only, with
     // an empty overlay canvas (already cleared/sized by drawCanvas).
     if (!this.props.centringEnabled) {
@@ -1354,6 +1362,71 @@ export default class SampleImage extends React.Component {
     }
   }
 
+  // Add characterisation / data collection, or go to beam, right after a
+  // manual centring: the right-click choices for the new (TMP) point
+  pointMenu() {
+    const {
+      points,
+      imageRatio,
+      centringEnabled,
+      clickCentring,
+      drawGrid,
+      measureDistance,
+      onPointMenu,
+    } = this.props;
+    const [id, point] =
+      Object.entries(points).find(([, p]) => p.state === 'TMP') || [];
+
+    if (
+      !point ||
+      !onPointMenu ||
+      !centringEnabled ||
+      clickCentring ||
+      drawGrid ||
+      measureDistance ||
+      id === this.state.pointMenuDismissed
+    ) {
+      return null;
+    }
+
+    const [x, y] = point.screenCoord;
+    const choose = (action) => {
+      this.setState({ pointMenuDismissed: id });
+      onPointMenu(action, id);
+    };
+
+    return (
+      <div
+        ref={this.pointMenuRef}
+        className="pointMenu"
+        data-id={id}
+        style={{ left: x * imageRatio + 22, top: y * imageRatio - 8 }}
+      >
+        <button type="button" onClick={() => choose('characterisation')}>
+          Add characterisation
+        </button>
+        <button type="button" onClick={() => choose('datacollection')}>
+          Add data collection
+        </button>
+        <button type="button" onClick={() => choose('beam')}>
+          Go to beam
+        </button>
+      </div>
+    );
+  }
+
+  // The point menu follows its point as drawn (interpolated): under the
+  // label, right of the circle
+  placePointMenu(points, imageRatio) {
+    const menu = this.pointMenuRef.current;
+    const point = menu && points[menu.dataset.id];
+    if (point) {
+      const [x, y] = point.screenCoord;
+      menu.style.left = `${x * imageRatio + 22}px`;
+      menu.style.top = `${y * imageRatio - 8}px`;
+    }
+  }
+
   render() {
     this.configureGrid();
     this.updateGridResults();
@@ -1408,6 +1481,7 @@ export default class SampleImage extends React.Component {
 
             <SampleControls canvas={this.canvas} />
             <div>{this.centringMessage()}</div>
+            {this.pointMenu()}
 
             <canvas id="canvas" className="coveringCanvas" />
           </div>

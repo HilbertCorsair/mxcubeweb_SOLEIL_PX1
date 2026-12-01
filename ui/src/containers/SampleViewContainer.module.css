@@ -24,7 +24,7 @@
   grid-template-rows: auto minmax(14rem, 1fr);
   grid-template-areas:
     'side video queue'
-    'side chat log';
+    'side log log';
   gap: var(--gap);
   padding: var(--gap) 0.75rem;
 }
@@ -52,11 +52,6 @@
   position: absolute;
   inset: 0;
   display: flex;
-}
-
-.chat {
-  grid-area: chat;
-  min-height: 0;
 }
 
 .log {
@@ -94,7 +89,7 @@
   .layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    grid-template-areas: 'side' 'video' 'chat' 'queue' 'log';
+    grid-template-areas: 'side' 'video' 'queue' 'log';
   }
 
   .side {
@@ -105,7 +100,6 @@
     height: 32rem;
   }
 
-  .chat,
   .log {
     height: 20rem;
   }

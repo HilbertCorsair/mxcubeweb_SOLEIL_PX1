@@ -191,3 +191,43 @@ table.table-striped > tbody > tr[data-user-hidden='true'] {
   left: 5px;
   z-index: 100;
 }
+
+/* Beside a freshly centred point (see SampleImage.pointMenu) */
+.pointMenu {
+  position: absolute;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 3px;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 4px;
+}
+
+.pointMenu button {
+  padding: 1px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #3ddc6b;
+  font-size: 0.8rem;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 0.1s,
+    background-color 0.1s,
+    transform 0.05s;
+}
+
+.pointMenu button:hover {
+  border-color: #3ddc6b;
+  background: rgba(61, 220, 107, 0.12);
+}
+
+.pointMenu button:active {
+  transform: translateY(1px) scale(0.97);
+  background: rgba(61, 220, 107, 0.25);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}

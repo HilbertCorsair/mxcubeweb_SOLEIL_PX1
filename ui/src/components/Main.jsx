@@ -15,6 +15,7 @@ import GphlWorkflowParametersDialog from '../containers/GphlWorkflowParametersDi
 import { LimsResultDialog } from './Lims/LimsResultDialog';
 import LoadingScreen from './LoadingScreen/LoadingScreen';
 import MXNavbar from './MXNavbar/MXNavbar';
+import ChatPanel from './Chat/ChatPanel';
 import ClearQueueDialog from './SampleGrid/ClearQueueDialog';
 import SelectProposal from './LoginForm/SelectProposal';
 import { getInitialState } from '../actions/login';
@@ -71,6 +72,8 @@ function Main() {
       <Stack className={`${styles.content} mb-4`} gap={2}>
         <Outlet />
       </Stack>
+
+      <ChatPanel />
     </div>
   );
 }

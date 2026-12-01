@@ -1,4 +1,4 @@
-import React, { Component } from 'react';
+import React, { Component, createRef } from 'react';
 import { bindActionCreators } from 'redux';
 import { connect } from 'react-redux';
 import SampleImage from '../components/SampleView/SampleImage';
@@ -14,7 +14,6 @@ import { addTask, updateTask } from '../actions/queue';
 import { showTaskForm } from '../actions/taskForm';
 import BeamlineSetupContainer from './BeamlineSetupContainer';
 import SampleQueueContainer from './SampleQueueContainer';
-import ChatPanel from '../components/Chat/ChatPanel';
 import UserMessage from '../components/Notify/UserMessage';
 import { QUEUE_RUNNING } from '../constants';
 import DefaultErrorBoundary from './DefaultErrorBoundary';
@@ -42,6 +41,19 @@ class SampleViewContainer extends Component {
   constructor(props) {
     super(props);
     this.getControlAvailability = this.getControlAvailability.bind(this);
+    this.contextMenu = createRef();
+    // The menu beside a freshly centred point reuses the right-click flows
+    this.handlePointMenu = (action, id) => {
+      if (action === 'beam') {
+        this.props.sampleViewActions.moveToPoint(id);
+      } else {
+        this.contextMenu.current.showModal(
+          action === 'datacollection' ? 'DataCollection' : 'Characterisation',
+          {},
+          { id },
+        );
+      }
+    };
   }
 
   getControlAvailability(name) {
@@ -105,8 +117,8 @@ class SampleViewContainer extends Component {
             <BeamlineSetupContainer />
           </DefaultErrorBoundary>
         </div>
-        {/* side | video | queue, then side | chat | log: the queue ends with
-            the video, chat and log fill down to the window bottom */}
+        {/* side | video | queue, then side | log: the queue ends with the
+            video, the log fills down to the window bottom */}
         <div className={styles.layout}>
           <aside className={styles.side}>
             <DefaultErrorBoundary>
@@ -174,6 +186,7 @@ class SampleViewContainer extends Component {
           <section className={styles.video}>
             <DefaultErrorBoundary>
               <ContextMenu
+                ref={this.contextMenu}
                 {...this.props.contextMenu}
                 getControlAvailability={this.getControlAvailability}
                 sampleViewActions={this.props.sampleViewActions}
@@ -195,6 +208,7 @@ class SampleViewContainer extends Component {
                 hasShapes={Object.keys(this.props.shapes || {}).length > 0}
               />
               <SampleImage
+                onPointMenu={this.handlePointMenu}
                 sampleViewActions={this.props.sampleViewActions}
                 {...this.props.sampleViewState}
                 uiproperties={uiproperties}
@@ -222,11 +236,6 @@ class SampleViewContainer extends Component {
                 <SampleQueueContainer />
               </DefaultErrorBoundary>
             </div>
-          </section>
-          <section className={styles.chat}>
-            <DefaultErrorBoundary>
-              <ChatPanel />
-            </DefaultErrorBoundary>
           </section>
           <section className={`${styles.panel} ${styles.log}`}>
             <div className={styles.panelTitle}>
