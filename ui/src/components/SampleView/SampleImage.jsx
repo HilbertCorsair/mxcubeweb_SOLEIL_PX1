@@ -164,9 +164,11 @@ export default class SampleImage extends React.Component {
     // Resize callbacks pass an event / entries: always fit to the current props
     this.onResize = () => this.setImageRatio();
     this.onVideoDecode = this.onVideoDecode.bind(this);
-    // The menu beside a freshly centred (TMP) point, hidden once used
+    // The menu under a point's label: the point of a manual 3-click
+    // centring gets it until used, and a right-click on a point opens it
     this.pointMenuRef = React.createRef();
-    this.state = { pointMenuDismissed: null };
+    this.centringIds = null; // the points there were when the clicks began
+    this.state = { menuPointId: null };
   }
 
   componentDidMount() {
@@ -253,6 +255,24 @@ export default class SampleImage extends React.Component {
 
     if (this.drawInputsChanged(prevProps)) {
       this.scheduleRender();
+    }
+
+    // The new point once the user's 3 clicks were all taken: the client
+    // stays in click centring (0 clicks left) until the centring is saved or
+    // restarted. Unattended centrings have no clicks, hence no menu.
+    const { clickCentringClicksLeft, points } = this.props;
+    if (!clickCentring) {
+      this.centringIds = null;
+    } else if (clickCentringClicksLeft > 0 && !this.centringIds) {
+      this.centringIds = new Set(Object.keys(points));
+    }
+    const centred =
+      clickCentringClicksLeft === 0 &&
+      this.centringIds &&
+      Object.keys(points).find((id) => !this.centringIds.has(id));
+    if (centred) {
+      this.centringIds = null;
+      this.setState({ menuPointId: centred });
     }
   }
 
@@ -710,6 +730,10 @@ export default class SampleImage extends React.Component {
   // eslint-disable-next-line sonarjs/cognitive-complexity
   leftClick(option) {
     this.canvas.selection = true; // Enable group selection
+    // A click on the video closes a point's right-click menu
+    if (this.props.contextMenuVisible) {
+      this.props.sampleViewActions.showContextMenu(false);
+    }
     let objectFound = false;
     this.drawGridPlugin.clearMouseOverGridLabel(this.canvas);
 
@@ -1196,7 +1220,7 @@ export default class SampleImage extends React.Component {
     this.canvas.renderOnAddRemove = false;
     this.drawCanvas(imageRatio, sourceScale);
 
-    this.placePointMenu(points, imageRatio);
+    this.placePointMenu({ ...points, ...twoDPoints }, imageRatio);
 
     // Non-OAV cameras have no centring geometry: show the raw video only, with
     // an empty overlay canvas (already cleared/sized by drawCanvas).
@@ -1362,55 +1386,83 @@ export default class SampleImage extends React.Component {
     }
   }
 
-  // Add characterisation / data collection, or go to beam, right after a
-  // manual centring: the right-click choices for the new (TMP) point
+  // Under a point's label: the right-click items of a point, or Add
+  // characterisation / data collection and Go to beam right after a manual
+  // centring
   pointMenu() {
     const {
       points,
+      twoDPoints,
       imageRatio,
       centringEnabled,
       clickCentring,
+      clickCentringClicksLeft,
       drawGrid,
       measureDistance,
+      busy,
+      contextMenuVisible,
+      contextMenuShape,
+      pointMenuItems,
       onPointMenu,
+      sampleViewActions,
     } = this.props;
-    const [id, point] =
-      Object.entries(points).find(([, p]) => p.state === 'TMP') || [];
+    const allPoints = { ...points, ...twoDPoints };
 
-    if (
-      !point ||
-      !onPointMenu ||
-      !centringEnabled ||
-      clickCentring ||
-      drawGrid ||
-      measureDistance ||
-      id === this.state.pointMenuDismissed
-    ) {
+    const clicking = clickCentring && clickCentringClicksLeft !== 0;
+    if (!centringEnabled || clicking || drawGrid || measureDistance) {
       return null;
     }
 
-    const [x, y] = point.screenCoord;
-    const choose = (action) => {
-      this.setState({ pointMenuDismissed: id });
-      onPointMenu(action, id);
-    };
+    let id;
+    let items;
+    if (contextMenuVisible && allPoints[contextMenuShape?.id]) {
+      ({ id } = contextMenuShape);
+      items = pointMenuItems(contextMenuShape.type).map((item) => ({
+        ...item,
+        action: () => {
+          item.action();
+          sampleViewActions.showContextMenu(false);
+        },
+      }));
+    } else if (allPoints[this.state.menuPointId] && !busy) {
+      id = this.state.menuPointId;
+      const choose = (action) => () => {
+        this.setState({ menuPointId: null });
+        onPointMenu(action, id);
+      };
+      items = [
+        { text: 'Add characterisation', action: choose('characterisation') },
+        { text: 'Add data collection', action: choose('datacollection') },
+        { text: 'Go to beam', action: choose('beam') },
+      ];
+    } else {
+      return null;
+    }
 
+    const [x, y] = allPoints[id].screenCoord;
     return (
       <div
         ref={this.pointMenuRef}
         className="pointMenu"
         data-id={id}
         style={{ left: x * imageRatio + 22, top: y * imageRatio - 8 }}
+        onContextMenu={(e) => e.preventDefault()}
       >
-        <button type="button" onClick={() => choose('characterisation')}>
-          Add characterisation
-        </button>
-        <button type="button" onClick={() => choose('datacollection')}>
-          Add data collection
-        </button>
-        <button type="button" onClick={() => choose('beam')}>
-          Go to beam
-        </button>
+        {items
+          .filter((item) => item?.text)
+          .map((item, i) =>
+            item.text === 'divider' ? (
+              <hr key={`divider-${i}`} /> // eslint-disable-line react/no-array-index-key
+            ) : (
+              <button
+                key={item.text}
+                type="button"
+                onClick={() => item.action()}
+              >
+                {item.text}
+              </button>
+            ),
+          )}
       </div>
     );
   }

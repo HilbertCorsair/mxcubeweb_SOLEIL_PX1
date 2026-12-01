@@ -226,6 +226,12 @@ table.table-striped > tbody > tr[data-user-hidden='true'] {
   background: rgba(61, 220, 107, 0.12);
 }
 
+.pointMenu hr {
+  margin: 2px 0;
+  border-color: #3ddc6b;
+  opacity: 0.5;
+}
+
 .pointMenu button:active {
   transform: translateY(1px) scale(0.97);
   background: rgba(61, 220, 107, 0.25);

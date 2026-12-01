@@ -577,12 +577,16 @@ export default class ContextMenu extends React.Component {
       optionList = menuOptions.NONE.map(this.listOptions);
     }
 
+    // A point's items are shown under its label (SampleImage.pointMenu)
+    const onPoint =
+      this.props.sampleID && ['SAVED', 'TMP'].includes(this.props.shape?.type);
+
     return createPortal(
       <Dropdown
         className="position-absolute"
         style={{ top: `${pageY}px`, left: `${pageX}px` }}
         role="menu"
-        show={show}
+        show={show && !onPoint}
         autoClose
         onToggle={(nextShow) => {
           if (!nextShow) {

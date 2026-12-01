@@ -42,6 +42,9 @@ class SampleViewContainer extends Component {
     super(props);
     this.getControlAvailability = this.getControlAvailability.bind(this);
     this.contextMenu = createRef();
+    // Right-click on a point: its items are shown under the point's label
+    this.pointMenuItems = (type) =>
+      this.contextMenu.current.menuOptions()[type];
     // The menu beside a freshly centred point reuses the right-click flows
     this.handlePointMenu = (action, id) => {
       if (action === 'beam') {
@@ -209,6 +212,10 @@ class SampleViewContainer extends Component {
               />
               <SampleImage
                 onPointMenu={this.handlePointMenu}
+                pointMenuItems={this.pointMenuItems}
+                contextMenuShape={
+                  currentSampleID ? this.props.contextMenu.shape : undefined
+                }
                 sampleViewActions={this.props.sampleViewActions}
                 {...this.props.sampleViewState}
                 uiproperties={uiproperties}
