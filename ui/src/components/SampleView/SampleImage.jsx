@@ -168,7 +168,7 @@ export default class SampleImage extends React.Component {
     // centring gets it until used, and a right-click on a point opens it
     this.pointMenuRef = React.createRef();
     this.pointIds = new Set(Object.keys(props.points || {})); // last seen
-    this.state = { menuPointId: null };
+    this.centredId = null; // the point of the last manual centring
   }
 
   componentDidMount() {
@@ -266,12 +266,17 @@ export default class SampleImage extends React.Component {
     const centred = clickCentring && ids.find((id) => !this.pointIds.has(id));
     this.pointIds = new Set(ids);
     if (centred) {
-      this.setState({ menuPointId: centred });
+      this.centredId = centred;
+      this.props.sampleViewActions.showContextMenu(true, {
+        type: points[centred].state,
+        id: centred,
+      });
     }
     // Saved by the server (AUTO_MOUNT accepts it): the centring is over. Left
     // in click centring, a task added on the point would accept it again,
     // which adds a second point
-    if (clickCentring && points[this.state.menuPointId]?.state === 'SAVED') {
+    if (clickCentring && points[this.centredId]?.state === 'SAVED') {
+      this.centredId = null;
       this.props.sampleViewActions.stopClickCentring();
     }
   }
@@ -508,7 +513,6 @@ export default class SampleImage extends React.Component {
 
       if (this._keyPressed === 'Escape' && this.pointMenuRef.current) {
         // First closes a point's menu
-        this.setState({ menuPointId: null });
         this.props.sampleViewActions.showContextMenu(false);
       } else if (this._keyPressed === 'Escape') {
         if (this.props.clickCentring) {
@@ -585,7 +589,6 @@ export default class SampleImage extends React.Component {
   // eslint-disable-next-line sonarjs/cognitive-complexity
   rightClick(e) {
     e.preventDefault();
-    this.setState({ menuPointId: null }); // one menu at a time
 
     const { showContextMenu } = this.props.sampleViewActions;
 
@@ -735,13 +738,9 @@ export default class SampleImage extends React.Component {
   // eslint-disable-next-line sonarjs/cognitive-complexity
   leftClick(option) {
     this.canvas.selection = true; // Enable group selection
-    // A click on the video closes a point's right-click menu, and a click on
-    // another shape the centring menu: one menu at a time
+    // A click on the video closes a point's menu
     if (this.props.contextMenuVisible) {
       this.props.sampleViewActions.showContextMenu(false);
-    }
-    if (option.target?.id !== this.state.menuPointId) {
-      this.setState({ menuPointId: null });
     }
     let objectFound = false;
     this.drawGridPlugin.clearMouseOverGridLabel(this.canvas);
@@ -1395,56 +1394,32 @@ export default class SampleImage extends React.Component {
     }
   }
 
-  // Halfway between a point and the right edge of the video: the right-click
-  // items of a point, or Add characterisation / data collection and Go to
-  // beam right after a manual centring
+  // Halfway between a point and the right edge of the video, a point's menu
+  // (ContextMenu hides its dropdown for points): opened by a right-click, and
+  // on the point of a manual centring (componentDidUpdate)
   pointMenu() {
     const {
       points,
       twoDPoints,
       imageRatio,
-      drawGrid,
-      measureDistance,
       contextMenuVisible,
       contextMenuShape,
       pointMenuItems,
-      onPointMenu,
       sampleViewActions,
     } = this.props;
     const allPoints = { ...points, ...twoDPoints };
-
-    let id;
-    let items;
-    // Right-click on a point: always here, as ContextMenu hides its dropdown
-    // for points
-    if (contextMenuVisible && allPoints[contextMenuShape?.id]) {
-      ({ id } = contextMenuShape);
-      items = pointMenuItems(contextMenuShape.type).map((item) => ({
-        ...item,
-        action: () => {
-          item.action();
-          sampleViewActions.showContextMenu(false);
-        },
-      }));
-    } else if (
-      !contextMenuVisible &&
-      !drawGrid &&
-      !measureDistance &&
-      allPoints[this.state.menuPointId]
-    ) {
-      id = this.state.menuPointId;
-      const choose = (action) => () => {
-        this.setState({ menuPointId: null });
-        onPointMenu(action, id);
-      };
-      items = [
-        { text: 'Add characterisation', action: choose('characterisation') },
-        { text: 'Add data collection', action: choose('datacollection') },
-        { text: 'Go to beam', action: choose('beam') },
-      ];
-    } else {
+    const id = contextMenuShape?.id;
+    if (!contextMenuVisible || !allPoints[id]) {
       return null;
     }
+    // The items of the point as it is now (a centred point turns SAVED)
+    const items = pointMenuItems(allPoints[id].state).map((item) => ({
+      ...item,
+      action: () => {
+        item.action();
+        sampleViewActions.showContextMenu(false);
+      },
+    }));
 
     const [x, y] = allPoints[id].screenCoord;
     return (

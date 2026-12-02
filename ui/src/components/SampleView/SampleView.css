@@ -229,7 +229,7 @@ table.table-striped > tbody > tr[data-user-hidden='true'] {
   }
 }
 
-/* The point's name, as a terminal prompt with a blinking cursor */
+/* The point's name */
 .pointMenu .title {
   padding: 0 4px 3px;
   margin-bottom: 2px;
@@ -239,21 +239,6 @@ table.table-striped > tbody > tr[data-user-hidden='true'] {
   font-weight: bold;
   letter-spacing: 0.08em;
   text-shadow: 0 0 6px rgba(0, 255, 65, 0.9);
-}
-
-.pointMenu .title::before {
-  content: '[';
-}
-
-.pointMenu .title::after {
-  content: ']_';
-  animation: pointMenuCursor 1s steps(1) infinite;
-}
-
-@keyframes pointMenuCursor {
-  50% {
-    opacity: 0.4;
-  }
 }
 
 .pointMenu button {

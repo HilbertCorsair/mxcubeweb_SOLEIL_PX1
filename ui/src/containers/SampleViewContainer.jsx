@@ -42,21 +42,9 @@ class SampleViewContainer extends Component {
     super(props);
     this.getControlAvailability = this.getControlAvailability.bind(this);
     this.contextMenu = createRef();
-    // Right-click on a point: its items are shown under the point's label
+    // A point's items are shown in SampleImage's menu
     this.pointMenuItems = (type) =>
       this.contextMenu.current.menuOptions()[type];
-    // The menu beside a freshly centred point reuses the right-click flows
-    this.handlePointMenu = (action, id) => {
-      if (action === 'beam') {
-        this.props.sampleViewActions.moveToPoint(id);
-      } else {
-        this.contextMenu.current.showModal(
-          action === 'datacollection' ? 'DataCollection' : 'Characterisation',
-          {},
-          { id },
-        );
-      }
-    };
   }
 
   getControlAvailability(name) {
@@ -211,7 +199,6 @@ class SampleViewContainer extends Component {
                 hasShapes={Object.keys(this.props.shapes || {}).length > 0}
               />
               <SampleImage
-                onPointMenu={this.handlePointMenu}
                 pointMenuItems={this.pointMenuItems}
                 contextMenuShape={
                   currentSampleID ? this.props.contextMenu.shape : undefined
