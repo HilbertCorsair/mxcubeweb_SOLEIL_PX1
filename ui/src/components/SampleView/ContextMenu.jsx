@@ -272,6 +272,7 @@ export default class ContextMenu extends React.Component {
               cellCenter[0],
               cellCenter[1],
               'SAVED',
+              (shape) => this.selectNewPoint(shape, true),
             );
           },
           key: 5,
@@ -515,7 +516,10 @@ export default class ContextMenu extends React.Component {
       sampleViewX,
       sampleViewY,
       'SAVED',
-      (shape) => this.showModal(name, {}, shape, extraParams),
+      (shape) => {
+        this.selectNewPoint(shape, false);
+        this.showModal(name, extraParams, shape);
+      },
     );
   }
 
@@ -526,8 +530,24 @@ export default class ContextMenu extends React.Component {
       sampleViewX,
       sampleViewY,
       'SAVED',
-      null,
+      (shape) => this.selectNewPoint(shape, true),
     );
+  }
+
+  // A 2D point made from a menu is the active shape, alone, and with its menu
+  // (SampleImage.pointMenu) in place of the one it was made from
+  selectNewPoint(shape, withMenu) {
+    const { selectedShapes = [], sampleViewActions } = this.props;
+    sampleViewActions.updateShapes([
+      ...selectedShapes.map((id) => ({ id, selected: false })),
+      { id: shape.id, selected: true },
+    ]);
+    if (withMenu) {
+      sampleViewActions.showContextMenu(true, {
+        type: shape.state,
+        id: shape.id,
+      });
+    }
   }
 
   createLine(modal, wf = {}) {

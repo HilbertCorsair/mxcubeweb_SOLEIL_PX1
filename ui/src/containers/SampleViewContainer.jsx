@@ -190,6 +190,7 @@ class SampleViewContainer extends Component {
                 defaultParameters={this.props.defaultParameters}
                 workflows={this.props.workflows}
                 savedPointId={this.props.sampleViewState.savedPointId}
+                selectedShapes={this.props.sampleViewState.selectedShapes}
                 groupFolder={this.props.groupFolder}
                 clickCentring={this.props.sampleViewState.clickCentring}
                 taskForm={this.props.taskForm}
