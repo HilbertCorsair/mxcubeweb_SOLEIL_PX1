@@ -167,7 +167,7 @@ export default class SampleImage extends React.Component {
     // The menu under a point's label: the point of a manual 3-click
     // centring gets it until used, and a right-click on a point opens it
     this.pointMenuRef = React.createRef();
-    this.centringIds = null; // the points there were when the clicks began
+    this.pointIds = new Set(Object.keys(props.points || {})); // last seen
     this.state = { menuPointId: null };
   }
 
@@ -257,22 +257,22 @@ export default class SampleImage extends React.Component {
       this.scheduleRender();
     }
 
-    // The new point once the user's 3 clicks were all taken: the client
-    // stays in click centring (0 clicks left) until the centring is saved or
-    // restarted. Unattended centrings have no clicks, hence no menu.
-    const { clickCentringClicksLeft, points } = this.props;
-    if (!clickCentring) {
-      this.centringIds = null;
-    } else if (clickCentringClicksLeft > 0 && !this.centringIds) {
-      this.centringIds = new Set(Object.keys(points));
-    }
-    const centred =
-      clickCentringClicksLeft === 0 &&
-      this.centringIds &&
-      Object.keys(points).find((id) => !this.centringIds.has(id));
+    // A point that appears during a manual (click) centring is the centred
+    // one: it gets the menu. Unattended centrings never set clickCentring.
+    // The clicks left are not used: the server's count is not reset when a
+    // centring is started from the queue, and goes negative.
+    const { points } = this.props;
+    const ids = Object.keys(points);
+    const centred = clickCentring && ids.find((id) => !this.pointIds.has(id));
+    this.pointIds = new Set(ids);
     if (centred) {
-      this.centringIds = null;
       this.setState({ menuPointId: centred });
+    }
+    // Saved by the server (AUTO_MOUNT accepts it): the centring is over. Left
+    // in click centring, a task added on the point would accept it again,
+    // which adds a second point
+    if (clickCentring && points[this.state.menuPointId]?.state === 'SAVED') {
+      this.props.sampleViewActions.stopClickCentring();
     }
   }
 
@@ -506,7 +506,11 @@ export default class SampleImage extends React.Component {
         this.removeShapes();
       }
 
-      if (this._keyPressed === 'Escape') {
+      if (this._keyPressed === 'Escape' && this.pointMenuRef.current) {
+        // First closes a point's menu
+        this.setState({ menuPointId: null });
+        this.props.sampleViewActions.showContextMenu(false);
+      } else if (this._keyPressed === 'Escape') {
         if (this.props.clickCentring) {
           this.props.sampleViewActions.abortCentring();
         }
@@ -1391,20 +1395,16 @@ export default class SampleImage extends React.Component {
     }
   }
 
-  // Under a point's label: the right-click items of a point, or Add
-  // characterisation / data collection and Go to beam right after a manual
-  // centring
+  // Halfway between a point and the right edge of the video: the right-click
+  // items of a point, or Add characterisation / data collection and Go to
+  // beam right after a manual centring
   pointMenu() {
     const {
       points,
       twoDPoints,
       imageRatio,
-      centringEnabled,
-      clickCentring,
-      clickCentringClicksLeft,
       drawGrid,
       measureDistance,
-      busy,
       contextMenuVisible,
       contextMenuShape,
       pointMenuItems,
@@ -1413,13 +1413,10 @@ export default class SampleImage extends React.Component {
     } = this.props;
     const allPoints = { ...points, ...twoDPoints };
 
-    const clicking = clickCentring && clickCentringClicksLeft !== 0;
-    if (!centringEnabled || clicking || drawGrid || measureDistance) {
-      return null;
-    }
-
     let id;
     let items;
+    // Right-click on a point: always here, as ContextMenu hides its dropdown
+    // for points
     if (contextMenuVisible && allPoints[contextMenuShape?.id]) {
       ({ id } = contextMenuShape);
       items = pointMenuItems(contextMenuShape.type).map((item) => ({
@@ -1431,8 +1428,9 @@ export default class SampleImage extends React.Component {
       }));
     } else if (
       !contextMenuVisible &&
-      allPoints[this.state.menuPointId] &&
-      !busy
+      !drawGrid &&
+      !measureDistance &&
+      allPoints[this.state.menuPointId]
     ) {
       id = this.state.menuPointId;
       const choose = (action) => () => {
@@ -1460,6 +1458,7 @@ export default class SampleImage extends React.Component {
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
+        <div className="title">{allPoints[id].name || id}</div>
         {items
           .filter((item) => item?.text)
           .map((item, i) =>

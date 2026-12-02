@@ -170,7 +170,7 @@ class SampleView(ComponentBase):
     def centring_clicks_left(self):
         return self._click_limit - self._click_count
 
-    def centring_reset_click_count(self):
+    def centring_reset_click_count(self, *args):
         self._click_count = 0
 
     def centring_click(self):
@@ -260,6 +260,8 @@ class SampleView(ComponentBase):
 
         dm = HWR.beamline.diffractometer
         dm.connect("centringStarted", signals.centring_started)
+        # Whoever starts it (the 3-click button, the queue): 3 clicks again
+        dm.connect("centringStarted", self.centring_reset_click_count)
         dm.connect("centringSuccessful", self.wait_for_centring_finishes)
         dm.connect("centringFailed", self.wait_for_centring_finishes)
         dm.connect("centringAccepted", self.centring_add_current_point)

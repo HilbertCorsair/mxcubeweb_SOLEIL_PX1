@@ -215,9 +215,45 @@ table.table-striped > tbody > tr[data-user-hidden='true'] {
     rgba(0, 10, 0, 0.85);
   border: 1px solid #00ff41;
   border-radius: 3px;
+  min-width: 11rem;
   box-shadow:
     0 0 8px rgba(0, 255, 65, 0.6),
     inset 0 0 12px rgba(0, 255, 65, 0.15);
+  animation: pointMenuIn 0.15s ease-out;
+}
+
+@keyframes pointMenuIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+}
+
+/* The point's name, as a terminal prompt with a blinking cursor */
+.pointMenu .title {
+  padding: 0 4px 3px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(0, 255, 65, 0.4);
+  color: #caffd8;
+  font-size: 0.75rem;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 6px rgba(0, 255, 65, 0.9);
+}
+
+.pointMenu .title::before {
+  content: '[';
+}
+
+.pointMenu .title::after {
+  content: ']_';
+  animation: pointMenuCursor 1s steps(1) infinite;
+}
+
+@keyframes pointMenuCursor {
+  50% {
+    opacity: 0.4;
+  }
 }
 
 .pointMenu button {
