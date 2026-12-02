@@ -192,48 +192,74 @@ table.table-striped > tbody > tr[data-user-hidden='true'] {
   z-index: 100;
 }
 
-/* Beside a freshly centred point (see SampleImage.pointMenu) */
+/* A point's menu (see SampleImage.pointMenu): centred halfway between the
+   point and the right edge of the video, in a terminal green "matrix" look
+   (system monospace font, no font added) */
 .pointMenu {
   position: absolute;
   z-index: 100;
+  transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
-  padding: 3px;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 4px;
+  padding: 6px;
+  max-height: 90%;
+  overflow-y: auto;
+  font-family: monospace;
+  background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 255, 65, 0.05) 0 1px,
+      transparent 1px 3px
+    ),
+    rgba(0, 10, 0, 0.85);
+  border: 1px solid #00ff41;
+  border-radius: 3px;
+  box-shadow:
+    0 0 8px rgba(0, 255, 65, 0.6),
+    inset 0 0 12px rgba(0, 255, 65, 0.15);
 }
 
 .pointMenu button {
-  padding: 1px 8px;
+  padding: 2px 10px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 2px;
   background: transparent;
-  color: #3ddc6b;
+  color: #00ff41;
+  font-family: inherit;
   font-size: 0.8rem;
+  letter-spacing: 0.04em;
   text-align: left;
+  text-shadow: 0 0 4px rgba(0, 255, 65, 0.8);
   white-space: nowrap;
   cursor: pointer;
   transition:
     border-color 0.1s,
     background-color 0.1s,
+    box-shadow 0.1s,
     transform 0.05s;
 }
 
-.pointMenu button:hover {
-  border-color: #3ddc6b;
-  background: rgba(61, 220, 107, 0.12);
+.pointMenu button::before {
+  content: '> ';
+  opacity: 0.6;
 }
 
-.pointMenu hr {
-  margin: 2px 0;
-  border-color: #3ddc6b;
-  opacity: 0.5;
+.pointMenu button:hover {
+  border-color: #00ff41;
+  background: rgba(0, 255, 65, 0.1);
+  box-shadow: 0 0 6px rgba(0, 255, 65, 0.7);
 }
 
 .pointMenu button:active {
   transform: translateY(1px) scale(0.97);
-  background: rgba(61, 220, 107, 0.25);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  background: rgba(0, 255, 65, 0.3);
+  color: #caffd8;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.pointMenu hr {
+  margin: 3px 0;
+  border-color: #00ff41;
+  opacity: 0.4;
 }

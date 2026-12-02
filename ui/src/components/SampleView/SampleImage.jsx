@@ -581,6 +581,7 @@ export default class SampleImage extends React.Component {
   // eslint-disable-next-line sonarjs/cognitive-complexity
   rightClick(e) {
     e.preventDefault();
+    this.setState({ menuPointId: null }); // one menu at a time
 
     const { showContextMenu } = this.props.sampleViewActions;
 
@@ -730,9 +731,13 @@ export default class SampleImage extends React.Component {
   // eslint-disable-next-line sonarjs/cognitive-complexity
   leftClick(option) {
     this.canvas.selection = true; // Enable group selection
-    // A click on the video closes a point's right-click menu
+    // A click on the video closes a point's right-click menu, and a click on
+    // another shape the centring menu: one menu at a time
     if (this.props.contextMenuVisible) {
       this.props.sampleViewActions.showContextMenu(false);
+    }
+    if (option.target?.id !== this.state.menuPointId) {
+      this.setState({ menuPointId: null });
     }
     let objectFound = false;
     this.drawGridPlugin.clearMouseOverGridLabel(this.canvas);
@@ -1424,7 +1429,11 @@ export default class SampleImage extends React.Component {
           sampleViewActions.showContextMenu(false);
         },
       }));
-    } else if (allPoints[this.state.menuPointId] && !busy) {
+    } else if (
+      !contextMenuVisible &&
+      allPoints[this.state.menuPointId] &&
+      !busy
+    ) {
       id = this.state.menuPointId;
       const choose = (action) => () => {
         this.setState({ menuPointId: null });
@@ -1445,7 +1454,10 @@ export default class SampleImage extends React.Component {
         ref={this.pointMenuRef}
         className="pointMenu"
         data-id={id}
-        style={{ left: x * imageRatio + 22, top: y * imageRatio - 8 }}
+        style={{
+          left: (x * imageRatio + (this.canvas.getWidth?.() ?? 0)) / 2,
+          top: y * imageRatio,
+        }}
         onContextMenu={(e) => e.preventDefault()}
       >
         {items
@@ -1467,15 +1479,15 @@ export default class SampleImage extends React.Component {
     );
   }
 
-  // The point menu follows its point as drawn (interpolated): under the
-  // label, right of the circle
+  // The point menu follows its point as drawn (interpolated): centred
+  // halfway between the point and the right edge of the video
   placePointMenu(points, imageRatio) {
     const menu = this.pointMenuRef.current;
     const point = menu && points[menu.dataset.id];
     if (point) {
       const [x, y] = point.screenCoord;
-      menu.style.left = `${x * imageRatio + 22}px`;
-      menu.style.top = `${y * imageRatio - 8}px`;
+      menu.style.left = `${(x * imageRatio + this.canvas.getWidth()) / 2}px`;
+      menu.style.top = `${y * imageRatio}px`;
     }
   }
 
@@ -1533,9 +1545,15 @@ export default class SampleImage extends React.Component {
 
             <SampleControls canvas={this.canvas} />
             <div>{this.centringMessage()}</div>
-            {this.pointMenu()}
 
             <canvas id="canvas" className="coveringCanvas" />
+            {/* fabric moves the canvas into its own wrapper div: React must
+                never insert next to it, so the menu comes and goes inside a
+                holder that is always there, after it. `display: contents`
+                leaves the menu positioned on insideWrapper. */}
+            <div className="pointMenuHolder" style={{ display: 'contents' }}>
+              {this.pointMenu()}
+            </div>
           </div>
         </div>
       </div>
