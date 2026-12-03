@@ -11,7 +11,7 @@ import {
   VisCanvas,
 } from '@h5web/lib';
 import ndarray from 'ndarray';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Vector3 } from 'three';
 
 import { dataApi } from './api';
@@ -41,6 +41,7 @@ class FrameTiles extends TilesApi {
     this.frame = frame;
     this.count = count;
     this.cache = new Map();
+    this.abort = new AbortController(); // aborted when the frame changes
   }
 
   get(layer, offset) {
@@ -58,7 +59,17 @@ class FrameTiles extends TilesApi {
     const h = Math.min(TILE.height, size.height - offset.y);
     const created = {};
     created.promise = dataApi
-      .tile(this.path, this.frame, this.count, factor, offset.x, offset.y, w, h)
+      .tile(
+        this.path,
+        this.frame,
+        this.count,
+        factor,
+        offset.x,
+        offset.y,
+        w,
+        h,
+        this.abort.signal,
+      )
       .then(
         (px) => {
           created.value = ndarray(px.data, [px.rows, px.cols]);
@@ -219,6 +230,8 @@ export default function ImageStage(props) {
       }),
     [meta.path, meta.nx, meta.ny, frame, count],
   );
+  // drop the queued tiles of a frame as soon as another one is shown
+  useEffect(() => () => tiles.abort.abort(), [tiles]);
 
   return (
     <div className={styles.stage}>

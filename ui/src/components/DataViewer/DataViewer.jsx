@@ -84,10 +84,12 @@ export default function DataViewer() {
     }
     const jump = () => {
       lastJump.current = Date.now();
+      // a sum of frames ends on the newest one: the next ones are not written yet
+      const newest = Math.max(live.first || 1, live.last - count + 1);
       update(
         live.master === path
-          ? { frame: live.last }
-          : { path: live.master, frame: live.last },
+          ? { frame: newest }
+          : { path: live.master, frame: newest },
       );
     };
     const wait = LIVE_MIN_INTERVAL - (Date.now() - lastJump.current);

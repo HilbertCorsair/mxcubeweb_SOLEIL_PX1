@@ -7,6 +7,7 @@ data viewer's worker processes (HWR.beamline.data_viewer), never here.
 """
 import os
 
+import gevent.local
 from flask import Blueprint, Response, jsonify, request
 from mxcubecore import HardwareRepository as HWR
 
@@ -44,6 +45,16 @@ def init_route(app, server, url_prefix):  # noqa: ARG001
             return None, _error(403, str(ex))
         if not os.path.isfile(path):
             return None, _error(404, f"{path} not found")
+        # The user is authenticated by now. When sessions are per greenlet
+        # (threading.local is gevent-patched: PX1 hardware objects call a full
+        # gevent.monkey.patch_all()), each waiting request would hold its own
+        # user-database connection until served, and the Data tab's bursts of
+        # tile requests exhaust the pool for the whole server. Hand it back
+        # before waiting on the decoding workers. A shared session (unpatched)
+        # holds a single connection and must not be closed under other requests.
+        registry = getattr(server.db_session, "registry", None)
+        if isinstance(getattr(registry, "registry", None), gevent.local.local):
+            server.db_session.remove()
         try:
             return viewer.call(name, path, *args), None
         except WorkerError as ex:

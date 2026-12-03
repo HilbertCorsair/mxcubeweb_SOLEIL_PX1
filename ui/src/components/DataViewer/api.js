@@ -28,17 +28,81 @@ async function check(res) {
   return res;
 }
 
+// Each request waits on the server for a decoding worker, so a burst of tile
+// requests must not reach it at once: a few at a time, and requests whose
+// frame is no longer shown are dropped from the queue when their signal aborts.
+const MAX_IN_FLIGHT = 4;
+let inFlight = 0;
+const waiting = [];
+
+function acquire(signal) {
+  if (signal && signal.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  }
+  if (inFlight < MAX_IN_FLIGHT) {
+    inFlight += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const entry = { resolve };
+    waiting.push(entry);
+    if (signal) {
+      signal.addEventListener(
+        'abort',
+        () => {
+          const i = waiting.indexOf(entry);
+          if (i !== -1) {
+            waiting.splice(i, 1);
+            reject(new DOMException('Aborted', 'AbortError'));
+          }
+        },
+        { once: true },
+      );
+    }
+  });
+}
+
+function release() {
+  const next = waiting.shift();
+  if (next) {
+    next.resolve(); // hands the slot over
+  } else {
+    inFlight -= 1;
+  }
+}
+
+async function request(path, params, signal) {
+  await acquire(signal);
+  try {
+    const res = await fetch(url(path, params), {
+      credentials: 'include',
+      signal,
+    });
+    await check(res);
+    return res;
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
 async function json(path, params = {}, signal = undefined) {
-  const res = await check(
-    await fetch(url(path, params), { credentials: 'include', signal }),
-  );
-  return res.json();
+  const res = await request(path, params, signal);
+  try {
+    return await res.json();
+  } finally {
+    release();
+  }
 }
 
 async function pixels(path, params, signal = undefined) {
-  const res = await check(
-    await fetch(url(path, params), { credentials: 'include', signal }),
-  );
+  const res = await request(path, params, signal);
+  let body;
+  try {
+    body = await res.arrayBuffer();
+  } finally {
+    release();
+  }
   const [rows, cols] = (res.headers.get('X-Shape') || '0,0')
     .split(',')
     .map(Number);
@@ -46,7 +110,7 @@ async function pixels(path, params, signal = undefined) {
     .split(',')
     .map(Number);
   return {
-    data: new Float32Array(await res.arrayBuffer()),
+    data: new Float32Array(body),
     rows,
     cols,
     x0,
@@ -60,8 +124,8 @@ export const dataApi = {
   spots: (path, frame, count) => json('spots', { path, frame, count }),
   datasets: (directory) => json('datasets', { directory }),
   live: () => json('live'),
-  tile: (path, frame, count, factor, x, y, w, h) =>
-    pixels('tile', { path, frame, count, factor, x, y, w, h }),
+  tile: (path, frame, count, factor, x, y, w, h, signal) =>
+    pixels('tile', { path, frame, count, factor, x, y, w, h }, signal),
   roi: (path, frame, count, x, y, w, h, signal) =>
     pixels('roi', { path, frame, count, x, y, w, h }, signal),
 };

@@ -4,7 +4,14 @@ import { dataApi } from './api';
 import { useAsync } from './state';
 import styles from './DataViewer.module.css';
 
+// File times are UTC epoch seconds; the beamline works in Paris time (the
+// master's own data_collection_date is naive Paris time, not used here), so
+// clock times are shown in Europe/Paris whatever the browser's time zone.
+const PARIS = 'Europe/Paris';
+const dayKey = (date) => date.toLocaleDateString('en-CA', { timeZone: PARIS });
+
 function ago(mtime) {
+  const date = new Date(mtime * 1000);
   const s = Date.now() / 1000 - mtime;
   if (s < 90) {
     return 'just now';
@@ -12,10 +19,20 @@ function ago(mtime) {
   if (s < 3600) {
     return `${Math.round(s / 60)} min ago`;
   }
-  if (s < 86_400) {
-    return `${Math.round(s / 3600)} h ago`;
+  const time = date.toLocaleTimeString('fr-FR', {
+    timeZone: PARIS,
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  if (dayKey(date) === dayKey(new Date())) {
+    return time;
   }
-  return new Date(mtime * 1000).toLocaleDateString();
+  const day = date.toLocaleDateString('fr-FR', {
+    timeZone: PARIS,
+    day: '2-digit',
+    month: '2-digit',
+  });
+  return `${day} ${time}`;
 }
 
 /** Datasets of the session (or of ?root=), grouped by folder, newest first. */
