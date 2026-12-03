@@ -132,6 +132,9 @@ export default function DataViewer() {
         meta={m}
         frame={Math.min(frame, m.nframes)}
         count={count}
+        following={Boolean(
+          prefs.follow && live && !live.stale && live.master === m.path,
+        )}
         domain={domain}
         prefs={prefs}
         spots={spots.data}

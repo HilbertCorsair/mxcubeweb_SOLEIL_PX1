@@ -231,7 +231,6 @@ export default function PeakView(props) {
   const [px, setPx] = useState(null);
   const [error, setError] = useState(null);
   const [resetKey, setResetKey] = useState(0);
-  const { boxSize } = prefs;
 
   useEffect(() => setRock(0), [selection, frame]);
 
@@ -241,19 +240,16 @@ export default function PeakView(props) {
       return undefined;
     }
     const ctrl = new AbortController();
-    const x = Math.round(selection.x - boxSize / 2);
-    const y = Math.round(selection.y - boxSize / 2);
-    dataApi
-      .roi(meta.path, shownFrame, count, x, y, boxSize, boxSize, ctrl.signal)
-      .then(
-        (p) => {
-          setPx(p);
-          setError(null);
-        },
-        (error_) => error_.name !== 'AbortError' && setError(error_.message),
-      );
+    const { x, y, w, h } = selection;
+    dataApi.roi(meta.path, shownFrame, count, x, y, w, h, ctrl.signal).then(
+      (p) => {
+        setPx(p);
+        setError(null);
+      },
+      (error_) => error_.name !== 'AbortError' && setError(error_.message),
+    );
     return () => ctrl.abort();
-  }, [meta.path, shownFrame, count, selection, boxSize]);
+  }, [meta.path, shownFrame, count, selection]);
 
   const stats = useMemo(() => (px ? boxStats(px) : null), [px]);
 
@@ -261,25 +257,33 @@ export default function PeakView(props) {
     return (
       <section className={`${styles.panel} ${styles.peakEmpty}`}>
         <div className={styles.emptyTitle}>3D peak view</div>
-        <p>Click a spot on the image to see its intensity profile in 3D.</p>
+        <p>
+          Drag over the image to choose an area, or click a spot, to see its
+          intensities in 3D.
+        </p>
       </section>
     );
   }
 
-  const d = dSpacing(meta, selection.x + 0.5, selection.y + 0.5);
+  const d = dSpacing(
+    meta,
+    selection.x + selection.w / 2,
+    selection.y + selection.h / 2,
+  );
   return (
     <section className={styles.peak}>
       <header className={styles.peakHead}>
         <div>
           <div className={styles.peakTitle}>
-            Peak at{' '}
+            Area at{' '}
             <b>
               {selection.x}, {selection.y}
             </b>
           </div>
           <div className={styles.peakSub}>
             {fmtD(d)} Å · #{shownFrame}
-            {count > 1 ? `+${count - 1}` : ''} · {boxSize} px
+            {count > 1 ? `–${shownFrame + count - 1}` : ''} · {selection.w}×
+            {selection.h} px
           </div>
         </div>
         <div className={styles.peakActions}>

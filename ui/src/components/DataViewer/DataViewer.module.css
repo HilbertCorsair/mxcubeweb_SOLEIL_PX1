@@ -428,6 +428,98 @@
   stroke-width: 1.5;
 }
 
+/* the chosen 3D area: drag inside to move it, a corner to reshape it */
+.area .pick {
+  pointer-events: all;
+  cursor: move;
+}
+
+.handle {
+  pointer-events: all;
+  fill: #05070a;
+  stroke: #f7b538;
+  stroke-width: 1.5;
+}
+
+.pickDraft {
+  fill: rgb(76 201 240 / 10%);
+  stroke: #4cc9f0;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
+
+.pickLabel {
+  fill: #f7e3b5;
+  font: 500 11px var(--mono);
+  paint-order: stroke;
+  stroke: rgb(8 12 20 / 75%);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* loading and errors, over the image */
+.stageCover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  color: var(--mute);
+  font: 500 12px var(--sans);
+  pointer-events: none;
+}
+
+.stageStatus {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(17 22 29 / 88%);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+  font: 500 11.5px var(--sans);
+}
+
+.badgeBad {
+  border-color: rgb(255 107 107 / 50%);
+  color: var(--bad);
+}
+
+.spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+
+.stageHint {
+  position: absolute;
+  bottom: 8px;
+  left: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgb(5 7 10 / 72%);
+  color: #a3adbd;
+  font: 400 11px var(--sans);
+  pointer-events: none;
+}
+
 .readout {
   min-width: 150px;
 }

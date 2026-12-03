@@ -1,17 +1,19 @@
 import {
   DataToHtml,
   DefaultInteractions,
-  getLayerSizes,
+  HeatmapMesh,
+  MouseButton,
+  Pan,
   ResetZoomButton,
+  SelectionTool,
   SvgElement,
-  TiledHeatmapMesh,
-  TiledTooltipMesh,
-  TilesApi,
+  SvgRect,
+  TooltipMesh,
   useCanvasEvent,
   VisCanvas,
 } from '@h5web/lib';
 import ndarray from 'ndarray';
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 
 import { dataApi } from './api';
@@ -26,65 +28,92 @@ import {
 } from './geometry';
 import styles from './DataViewer.module.css';
 
-const TILE = { width: 256, height: 256 };
 const GAP_COLOR = '#0d1117'; // module gaps and masked pixels (NaN)
+const AREA_MIN = 3; // px a side: a smaller drag is a click
+export const AREA_MAX = 256; // px a side: the 3D view stays fluid
+
+/** An area in detector pixels, whole, inside the detector, AREA_MIN..AREA_MAX a side. */
+export function clampArea(a, meta) {
+  const w = Math.min(AREA_MAX, Math.max(AREA_MIN, Math.round(a.w)));
+  const h = Math.min(AREA_MAX, Math.max(AREA_MIN, Math.round(a.h)));
+  return {
+    x: Math.min(meta.nx - w, Math.max(0, Math.round(a.x))),
+    y: Math.min(meta.ny - h, Math.max(0, Math.round(a.y))),
+    w,
+    h,
+  };
+}
+
+function frameLabel(frame, count) {
+  return count > 1 ? `#${frame}–${frame + count - 1}` : `#${frame}`;
+}
 
 /**
- * Tiles of one frame (or sum of frames) at every zoom level, max-binned on the
- * server. h5web 9 renders each tile in its own Suspense boundary, so `get`
- * throws the pending request until the tile has arrived.
+ * The whole frame (or sum) at full resolution, loaded in one request. The
+ * image on screen stays until the next one has fully arrived. One request runs
+ * at a time; frames asked for meanwhile (scrubbing, live follow) are skipped
+ * for the latest one, which loads next.
  */
-class FrameTiles extends TilesApi {
-  constructor(path, frame, count, base) {
-    super(TILE, getLayerSizes(base, TILE));
-    this.path = path;
-    this.frame = frame;
-    this.count = count;
-    this.cache = new Map();
-    this.abort = new AbortController(); // aborted when the frame changes
-  }
+function useFrameImage(path, frame, count, ahead) {
+  const [shown, setShown] = useState(null);
+  const [loading, setLoading] = useState(null);
+  const [error, setError] = useState(null);
+  const job = useRef({ busy: false, wanted: null, mounted: true });
+  job.current.ahead = ahead;
 
-  get(layer, offset) {
-    const key = `${layer}:${offset.x}:${offset.y}`;
-    const entry = this.cache.get(key);
-    if (entry && entry.value) {
-      return entry.value;
+  useEffect(() => {
+    const j = job.current;
+    j.mounted = true;
+    return () => {
+      j.mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const j = job.current;
+    j.wanted = { path, frame, count, key: `${path}#${frame}+${count}` };
+    if (j.busy) {
+      return;
     }
-    if (entry) {
-      throw entry.promise;
-    }
-    const factor = 2 ** (this.baseLayerIndex - layer);
-    const size = this.layerSizes[layer];
-    const w = Math.min(TILE.width, size.width - offset.x);
-    const h = Math.min(TILE.height, size.height - offset.y);
-    const created = {};
-    created.promise = dataApi
-      .tile(
-        this.path,
-        this.frame,
-        this.count,
-        factor,
-        offset.x,
-        offset.y,
-        w,
-        h,
-        this.abort.signal,
-      )
-      .then(
-        (px) => {
-          created.value = ndarray(px.data, [px.rows, px.cols]);
-        },
-        () => {
-          // an unreadable tile is drawn as masked rather than breaking the view
-          created.value = ndarray(new Float32Array(w * h).fill(Number.NaN), [
-            h,
-            w,
-          ]);
-        },
-      );
-    this.cache.set(key, created);
-    throw created.promise;
-  }
+    const load = () => {
+      const want = j.wanted;
+      j.busy = true;
+      setLoading(want);
+      dataApi
+        .image(want.path, want.frame, want.count, j.ahead)
+        .then(
+          (img) => {
+            if (j.mounted) {
+              setShown({
+                ...want,
+                ...img,
+                values: ndarray(img.data, [img.rows, img.cols]),
+              });
+              setError(null);
+            }
+          },
+          (error_) =>
+            j.mounted &&
+            setError(
+              `${frameLabel(want.frame, want.count)}: ${error_.message}`,
+            ),
+        )
+        .finally(() => {
+          j.busy = false;
+          if (!j.mounted) {
+            return;
+          }
+          if (j.wanted.key === want.key) {
+            setLoading(null);
+          } else {
+            load();
+          }
+        });
+    };
+    load();
+  }, [path, frame, count]);
+
+  return { shown, loading, error };
 }
 
 function Readout({ meta, x, y, v }) {
@@ -93,12 +122,18 @@ function Readout({ meta, x, y, v }) {
   if (ix < 0 || iy < 0 || ix >= meta.nx || iy >= meta.ny) {
     return undefined;
   }
-  const masked = !Number.isFinite(v);
+  const masked = v !== undefined && !Number.isFinite(v);
   const over = !masked && v >= meta.saturation;
+  let value = '…';
+  if (masked) {
+    value = 'masked';
+  } else if (v !== undefined) {
+    value = fmtCounts(v);
+  }
   return (
     <div className={styles.readout}>
       <div className={styles.readoutValue}>
-        {masked ? 'masked' : fmtCounts(v)}
+        {value}
         {over && <span className={styles.tagWarn}>overload</span>}
       </div>
       <div className={styles.readoutGrid}>
@@ -115,9 +150,29 @@ function Readout({ meta, x, y, v }) {
   );
 }
 
-/** Click on the image: open the 3D view on the nearest spot, or on the click. */
-function PickPeak({ meta, spots, onSelect }) {
+const CLICK_SLOP = 4; // screen px a click may move; more is a drag
+
+/**
+ * Click on the image: a box on the nearest spot, or on the click. The browser
+ * also sends a click at the end of a drag (a new area, a pan, a box moved),
+ * so a click counts only if the pointer stayed where it was pressed.
+ */
+function PickPeak({ meta, spots, boxSize, press, onSelect }) {
+  useCanvasEvent('pointerdown', (evt) => {
+    const { clientX, clientY } = evt.sourceEvent;
+    press.current = { x: clientX, y: clientY };
+  });
   useCanvasEvent('click', (evt) => {
+    const p = press.current;
+    press.current = null;
+    const { clientX, clientY } = evt.sourceEvent;
+    if (
+      !p ||
+      p.onBox ||
+      Math.hypot(clientX - p.x, clientY - p.y) > CLICK_SLOP
+    ) {
+      return;
+    }
     if (evt.sourceEvent.detail > 1) {
       return; // second click of a double-click
     }
@@ -134,12 +189,194 @@ function PickPeak({ meta, spots, onSelect }) {
         best = { x: s.x, y: s.y };
       }
     });
-    onSelect(best);
+    onSelect(
+      clampArea(
+        {
+          x: best.x - boxSize / 2,
+          y: best.y - boxSize / 2,
+          w: boxSize,
+          h: boxSize,
+        },
+        meta,
+      ),
+    );
   });
   return null;
 }
 
-function Overlays({ meta, prefs, spots, selection }) {
+/** A drawn selection as an area in detector pixels. */
+function toArea(sel) {
+  const [p0, p1] = sel.data;
+  return {
+    x: Math.min(p0.x, p1.x),
+    y: Math.min(p0.y, p1.y),
+    w: Math.abs(p1.x - p0.x),
+    h: Math.abs(p1.y - p0.y),
+  };
+}
+
+/** Plain drag on the image: draw a new area for the 3D view. */
+function DrawArea({ meta, onSelect }) {
+  return (
+    <SelectionTool
+      id="PeakArea"
+      validate={(sel) => {
+        const a = toArea(sel);
+        return a.w >= AREA_MIN && a.h >= AREA_MIN;
+      }}
+      onValidSelection={(sel) => onSelect(clampArea(toArea(sel), meta))}
+    >
+      {(sel, raw, isValid) => {
+        const a = clampArea(toArea(sel), meta);
+        const [h0, h1] = sel.html;
+        return (
+          <SvgElement>
+            <SvgRect coords={sel.html} className={styles.pickDraft} />
+            {isValid && (
+              <text
+                className={styles.pickLabel}
+                x={Math.min(h0.x, h1.x)}
+                y={Math.min(h0.y, h1.y) - 6}
+              >
+                {a.w}×{a.h}
+                {(a.w === AREA_MAX || a.h === AREA_MAX) && ' (max)'}
+              </text>
+            )}
+          </SvgElement>
+        );
+      }}
+    </SelectionTool>
+  );
+}
+
+const CORNERS = [
+  ['x0y0', 'nwse-resize'],
+  ['x1y0', 'nesw-resize'],
+  ['x0y1', 'nesw-resize'],
+  ['x1y1', 'nwse-resize'],
+];
+
+/** Move (drag inside) or resize (drag a corner) an area, in detector pixels. */
+function moved(start, role, dx, dy) {
+  if (role === 'move') {
+    return { ...start, x: start.x + dx, y: start.y + dy };
+  }
+  let x0 = start.x;
+  let y0 = start.y;
+  let x1 = start.x + start.w;
+  let y1 = start.y + start.h;
+  if (role.includes('x0')) {
+    x0 += dx;
+  } else {
+    x1 += dx;
+  }
+  if (role.includes('y0')) {
+    y0 += dy;
+  } else {
+    y1 += dy;
+  }
+  return {
+    x: Math.min(x0, x1),
+    y: Math.min(y0, y1),
+    w: Math.abs(x1 - x0),
+    h: Math.abs(y1 - y0),
+  };
+}
+
+/**
+ * The chosen area, with a body to drag it and corner handles to reshape it.
+ * h5web listens for pointers on its canvas area natively, so these listeners
+ * are native too and stop the event before it starts a new area or a pan.
+ */
+function AreaBox({ corners, scale, area, meta, press, onDraft, onCommit }) {
+  const ref = useRef(null);
+  const latest = useRef();
+  latest.current = { scale, area, meta, onDraft, onCommit };
+
+  useEffect(() => {
+    const g = ref.current;
+    if (!g) {
+      return undefined;
+    }
+    const down = (e) => {
+      const { role } = e.target.dataset;
+      if (!role || e.button !== 0) {
+        return;
+      }
+      e.stopPropagation();
+      e.preventDefault();
+      press.current = { onBox: true }; // the click that follows is not a pick
+      const start = { ...latest.current.area };
+      const { clientX, clientY } = e;
+      let last = start;
+      const move = (ev) => {
+        const { scale: k, meta: m } = latest.current;
+        last = clampArea(
+          moved(
+            start,
+            role,
+            (ev.clientX - clientX) / k.x,
+            (ev.clientY - clientY) / k.y,
+          ),
+          m,
+        );
+        latest.current.onDraft(last);
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        latest.current.onDraft(null);
+        latest.current.onCommit(last);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    };
+    g.addEventListener('pointerdown', down);
+    return () => g.removeEventListener('pointerdown', down);
+  }, [press]);
+
+  const [b0, b1] = corners;
+  const x0 = Math.min(b0.x, b1.x);
+  const x1 = Math.max(b0.x, b1.x);
+  const y0 = Math.min(b0.y, b1.y);
+  const y1 = Math.max(b0.y, b1.y);
+  // corner of the area in detector pixels -> corner on screen
+  const at = {
+    x0: scale.x > 0 ? x0 : x1,
+    x1: scale.x > 0 ? x1 : x0,
+    y0: scale.y > 0 ? y0 : y1,
+    y1: scale.y > 0 ? y1 : y0,
+  };
+  return (
+    <g ref={ref} className={styles.area}>
+      <rect
+        data-role="move"
+        className={styles.pick}
+        x={x0}
+        y={y0}
+        width={x1 - x0}
+        height={y1 - y0}
+      />
+      <text className={styles.pickLabel} x={x0} y={y0 - 6}>
+        {area.w}×{area.h}
+      </text>
+      {CORNERS.map(([role, cursor]) => (
+        <rect
+          key={role}
+          data-role={role}
+          className={styles.handle}
+          style={{ cursor }}
+          x={at[role.slice(0, 2)] - 4.5}
+          y={at[role.slice(2)] - 4.5}
+          width={9}
+          height={9}
+        />
+      ))}
+    </g>
+  );
+}
+
+function Overlays({ meta, prefs, spots, area, press, onDraft, onCommit }) {
   const rings = useMemo(() => ringSet(meta), [meta]);
   const iceRadii = useMemo(
     () =>
@@ -147,12 +384,12 @@ function Overlays({ meta, prefs, spots, selection }) {
     [meta],
   );
   const centre = new Vector3(meta.beam_x, meta.beam_y, 0);
-  const onePx = new Vector3(meta.beam_x + 1, meta.beam_y, 0); // screen scale
-  const half = prefs.boxSize / 2;
-  const box = selection
+  const onePxX = new Vector3(meta.beam_x + 1, meta.beam_y, 0); // screen scale
+  const onePxY = new Vector3(meta.beam_x, meta.beam_y + 1, 0);
+  const box = area
     ? [
-        new Vector3(selection.x - half, selection.y - half, 0),
-        new Vector3(selection.x + half, selection.y + half, 0),
+        new Vector3(area.x, area.y, 0),
+        new Vector3(area.x + area.w, area.y + area.h, 0),
       ]
     : [centre, centre];
   const spotPts = (spots || [])
@@ -160,9 +397,11 @@ function Overlays({ meta, prefs, spots, selection }) {
     .map((s) => new Vector3(s.x + 0.5, s.y + 0.5, 0));
 
   return (
-    <DataToHtml points={[centre, onePx, box[0], box[1], ...spotPts]}>
-      {(c, one, b0, b1, ...pts) => {
-        const k = Math.abs(one.x - c.x); // screen px per detector px
+    <DataToHtml points={[centre, onePxX, onePxY, box[0], box[1], ...spotPts]}>
+      {(c, oneX, oneY, b0, b1, ...pts) => {
+        // screen px per detector px, signed (the y axis points down the screen)
+        const scale = { x: oneX.x - c.x, y: oneY.y - c.y };
+        const k = Math.abs(scale.x);
         return (
           <SvgElement>
             {prefs.showRings &&
@@ -202,13 +441,15 @@ function Overlays({ meta, prefs, spots, selection }) {
                 r={Math.max(4.5, 2.5 * k)}
               />
             ))}
-            {selection && (
-              <rect
-                className={styles.pick}
-                x={Math.min(b0.x, b1.x)}
-                y={Math.min(b0.y, b1.y)}
-                width={Math.abs(b1.x - b0.x)}
-                height={Math.abs(b1.y - b0.y)}
+            {area && (
+              <AreaBox
+                corners={[b0, b1]}
+                scale={scale}
+                area={area}
+                meta={meta}
+                press={press}
+                onDraft={onDraft}
+                onCommit={onCommit}
               />
             )}
           </SvgElement>
@@ -219,19 +460,18 @@ function Overlays({ meta, prefs, spots, selection }) {
 }
 
 export default function ImageStage(props) {
-  const { meta, frame, count, domain, prefs, spots, selection, onSelect } =
-    props;
-
-  const tiles = useMemo(
-    () =>
-      new FrameTiles(meta.path, frame, count, {
-        width: meta.nx,
-        height: meta.ny,
-      }),
-    [meta.path, meta.nx, meta.ny, frame, count],
+  const { meta, frame, count, following, domain, prefs, spots } = props;
+  const { selection, onSelect } = props;
+  // following a collection, the next frames are not written yet: no look-ahead
+  const { shown, loading, error } = useFrameImage(
+    meta.path,
+    frame,
+    count,
+    !following,
   );
-  // drop the queued tiles of a frame as soon as another one is shown
-  useEffect(() => () => tiles.abort.abort(), [tiles]);
+  const [draft, setDraft] = useState(null); // area while it is moved or resized
+  const press = useRef(null); // where the pointer went down, to tell clicks from drags
+  const image = shown && shown.path === meta.path ? shown : null;
 
   return (
     <div className={styles.stage}>
@@ -245,31 +485,74 @@ export default function ImageStage(props) {
         aspect="equal"
         showAxes={false}
       >
-        <DefaultInteractions />
+        <DefaultInteractions pan={false} />
+        <Pan id="PanShift" modifierKey="Shift" />
+        <Pan id="PanMiddle" button={MouseButton.Middle} />
         <ResetZoomButton />
-        <group scale={[1, -1, 1]}>
-          <TiledHeatmapMesh
-            key={`${meta.path}#${frame}+${count}`}
-            api={tiles}
-            domain={domain}
-            scaleType={prefs.scale}
-            colorMap={prefs.colorMap}
-            invertColorMap={prefs.invertColorMap}
-            badColor={GAP_COLOR} // reaches each tile's HeatmapMesh
-            displayLowerResolutions
-          />
-        </group>
-        <TiledTooltipMesh
-          renderTooltip={(x, y, v) => <Readout meta={meta} x={x} y={y} v={v} />}
+        {image && (
+          <group scale={[1, -1, 1]}>
+            <HeatmapMesh
+              values={image.values}
+              domain={domain}
+              scaleType={prefs.scale}
+              colorMap={prefs.colorMap}
+              invertColorMap={prefs.invertColorMap}
+              badColor={GAP_COLOR}
+            />
+          </group>
+        )}
+        <TooltipMesh
+          renderTooltip={(x, y) => {
+            const ix = Math.floor(x);
+            const iy = Math.floor(y);
+            const v =
+              image && ix >= 0 && iy >= 0 && ix < image.cols && iy < image.rows
+                ? image.data[iy * image.cols + ix]
+                : undefined;
+            return <Readout meta={meta} x={x} y={y} v={v} />;
+          }}
         />
         <Overlays
           meta={meta}
           prefs={prefs}
           spots={prefs.showSpots ? spots : undefined}
-          selection={selection}
+          area={draft || selection}
+          press={press}
+          onDraft={setDraft}
+          onCommit={onSelect}
         />
-        <PickPeak meta={meta} spots={spots} onSelect={onSelect} />
+        <DrawArea meta={meta} onSelect={onSelect} />
+        <PickPeak
+          meta={meta}
+          spots={spots}
+          boxSize={prefs.boxSize}
+          press={press}
+          onSelect={onSelect}
+        />
       </VisCanvas>
+      {!image && !error && (
+        <div className={styles.stageCover}>
+          <div className={styles.loader} />
+          {loading && (
+            <span>Loading {frameLabel(loading.frame, loading.count)}…</span>
+          )}
+        </div>
+      )}
+      <div className={styles.stageStatus}>
+        {image && loading && (
+          <span className={styles.badge}>
+            <i className={styles.spinner} />
+            Loading {frameLabel(loading.frame, loading.count)}…
+          </span>
+        )}
+        {error && (
+          <span className={`${styles.badge} ${styles.badgeBad}`}>{error}</span>
+        )}
+      </div>
+      <div className={styles.stageHint}>
+        drag: select area · shift-drag or middle button: pan · wheel: zoom ·
+        ctrl-drag: zoom to box
+      </div>
     </div>
   );
 }

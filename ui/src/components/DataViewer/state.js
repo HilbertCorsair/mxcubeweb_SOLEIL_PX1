@@ -2,22 +2,36 @@ import { ScaleType } from '@h5web/lib';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-// What is shown lives in the URL (?path=&frame=&sum=&peak=x,y) so MXCuBE can
+// What is shown lives in the URL (?path=&frame=&sum=&peak=x,y,w,h) so MXCuBE can
 // link to a frame and a reload keeps the view; how it is shown is a per-browser
 // preference in localStorage.
+
+export const DEFAULT_SUM = 10; // frames summed unless the user picks another sum
+const OLD_PEAK_BOX = 32; // links from before areas: a box centred on x,y
+
+/** The 3D area of ?peak=x,y,w,h (top-left corner and size, detector pixels). */
+function parsePeak(text) {
+  const n = (text || '').split(',').map(Number);
+  if (n.length === 4 && n.every(Number.isInteger) && n[2] > 0 && n[3] > 0) {
+    return n;
+  }
+  if (n.length === 2 && n.every(Number.isInteger)) {
+    const half = OLD_PEAK_BOX / 2;
+    return [n[0] - half, n[1] - half, OLD_PEAK_BOX, OLD_PEAK_BOX];
+  }
+  return null;
+}
 
 export function useViewParams() {
   const [params, setParams] = useSearchParams();
   const path = params.get('path');
   const frame = Math.max(1, Number(params.get('frame')) || 1);
-  const count = Math.max(1, Number(params.get('sum')) || 1);
-  const peakMatch = (params.get('peak') || '').match(/^(\d+),(\d+)$/u);
-  const peakX = peakMatch ? Number(peakMatch[1]) : null;
-  const peakY = peakMatch ? Number(peakMatch[2]) : null;
-  const selection = useMemo(
-    () => (peakX === null ? null : { x: peakX, y: peakY }),
-    [peakX, peakY],
-  );
+  const count = Math.max(1, Number(params.get('sum')) || DEFAULT_SUM);
+  const peak = params.get('peak');
+  const selection = useMemo(() => {
+    const p = parsePeak(peak);
+    return p && { x: p[0], y: p[1], w: p[2], h: p[3] };
+  }, [peak]);
 
   const update = useCallback(
     (patch) => {
@@ -40,11 +54,11 @@ export function useViewParams() {
             set('frame', patch.frame, patch.frame === 1);
           }
           if ('count' in patch) {
-            set('sum', patch.count, patch.count === 1);
+            set('sum', patch.count, patch.count === DEFAULT_SUM);
           }
           if ('selection' in patch) {
             const s = patch.selection;
-            set('peak', s && `${s.x},${s.y}`, !s);
+            set('peak', s && `${s.x},${s.y},${s.w},${s.h}`, !s);
           }
           return next;
         },

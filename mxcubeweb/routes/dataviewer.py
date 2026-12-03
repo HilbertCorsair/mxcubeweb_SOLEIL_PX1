@@ -1,12 +1,15 @@
-"""Data tab: EIGER frames as raw float32 tiles, crops and statistics.
+"""Data tab: whole EIGER frames (or sums of frames), crops and statistics.
 
-Pixel endpoints answer ``application/octet-stream`` little-endian float32 with
-the layout in headers: ``X-Shape: rows,cols``, ``X-Origin: x0,y0`` and
-``X-Bin`` (pixels per value). Masked pixels are NaN. Decoding happens in the
-data viewer's worker processes (HWR.beamline.data_viewer), never here.
+``/image`` answers the whole frame at full resolution, packed by the data
+viewer (uint32 by byte plane, gzip; see dataviewer/nxmx.py ``pack``) with
+``X-Shape: rows,cols``. ``/roi`` answers little-endian float32 with
+``X-Shape`` and ``X-Origin: x0,y0``; masked pixels are NaN. Decoding happens
+in the data viewer's worker processes (HWR.beamline.data_viewer), never here.
 """
+import logging
 import os
 
+import gevent
 import gevent.local
 from flask import Blueprint, Response, jsonify, request
 from mxcubecore import HardwareRepository as HWR
@@ -32,8 +35,11 @@ def _error(status, message):
 def init_route(app, server, url_prefix):  # noqa: ARG001
     bp = Blueprint("dataviewer", __name__, url_prefix=url_prefix)
 
-    def run(name, *args):
-        """Call a worker function on the dataset in ?path=, mapping errors to HTTP."""
+    def run(name, *args, then=None):
+        """Call a worker function on the dataset in ?path=, mapping errors to HTTP.
+
+        ``then(viewer, path)`` runs in the background after a successful call.
+        """
         from mxcubecore.HardwareObjects.SOLEIL.PX1.dataviewer.pool import WorkerError
 
         viewer = _viewer()
@@ -56,26 +62,27 @@ def init_route(app, server, url_prefix):  # noqa: ARG001
         if isinstance(getattr(registry, "registry", None), gevent.local.local):
             server.db_session.remove()
         try:
-            return viewer.call(name, path, *args), None
+            result = viewer.call(name, path, *args)
         except WorkerError as ex:
             status = 416 if str(ex).startswith(("IndexError", "ValueError: ROI")) else 422
             return None, _error(status, str(ex))
+        if then is not None:
+            gevent.spawn(then, viewer, path)
+        return result, None
 
     def frame_args():
         return request.args.get("frame", 1, int), request.args.get("count", 1, int)
 
-    def pixels(result):
+    def pixels(result, **headers):
         rows, cols = result["shape"]
-        x0, y0 = result["origin"]
         return Response(
             result["data"],
             mimetype="application/octet-stream",
             headers={
                 "X-Shape": f"{rows},{cols}",
-                "X-Origin": f"{x0},{y0}",
-                "X-Bin": str(result["factor"]),
                 # a frame never changes once written
                 "Cache-Control": "private, max-age=600",
+                **headers,
             },
         )
 
@@ -85,15 +92,26 @@ def init_route(app, server, url_prefix):  # noqa: ARG001
         result, err = run("meta")
         return err if err is not None else jsonify(result)
 
-    @bp.route("/tile", methods=["GET"])
+    @bp.route("/image", methods=["GET"])
     @server.restrict
-    def tile():
-        a = request.args
-        result, err = run(
-            "tile", *frame_args(), a.get("factor", 1, int),
-            a.get("x", 0, int), a.get("y", 0, int), a.get("w", 256, int), a.get("h", 256, int),
-        )
-        return err if err is not None else pixels(result)
+    def image():
+        frame, count = frame_args()
+
+        def next_sum(viewer, path):
+            """Stepping on through the dataset is the usual next move: be ready.
+            Not while the page follows a collection (?ahead=0): those frames are
+            not written yet, and the live feed prepares the newest ones itself.
+            """
+            try:
+                viewer.call("warm", path, frame + count, count)
+            except Exception as ex:  # noqa: BLE001  past the last frame, or busy
+                logging.getLogger("HWR").debug("data viewer: no head start (%s)", ex)
+
+        ahead = request.args.get("ahead", "1") != "0"
+        result, err = run("image", frame, count, then=next_sum if ahead else None)
+        if err is not None:
+            return err
+        return pixels(result, **{"Content-Encoding": "gzip", "X-Encoding": "u4-planes"})
 
     @bp.route("/roi", methods=["GET"])
     @server.restrict
@@ -103,7 +121,10 @@ def init_route(app, server, url_prefix):  # noqa: ARG001
             "roi", *frame_args(),
             a.get("x", 0, int), a.get("y", 0, int), a.get("w", 32, int), a.get("h", 32, int),
         )
-        return err if err is not None else pixels(result)
+        if err is not None:
+            return err
+        x0, y0 = result["origin"]
+        return pixels(result, **{"X-Origin": f"{x0},{y0}"})
 
     @bp.route("/histogram", methods=["GET"])
     @server.restrict

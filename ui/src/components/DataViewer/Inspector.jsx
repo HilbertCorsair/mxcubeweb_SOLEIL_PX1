@@ -259,7 +259,9 @@ export default function Inspector(props) {
           onChange={(b) => setPrefs({ showSpots: b })}
         />
         <label className={styles.slider}>
-          <span>3D box</span>
+          <span title="Size of the area a click picks for the 3D view">
+            Click box
+          </span>
           <input
             type="range"
             min={12}
