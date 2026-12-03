@@ -104,6 +104,11 @@ def diffractometer_phase_changed(phase):
     server.emit("diff_phase_changed", data, namespace="/hwr")
 
 
+def data_viewer_live_frame(announcement):
+    """A new data file was written: {master, data_file, first, last}."""
+    server.emit("data_viewer_live", announcement, namespace="/hwr")
+
+
 def harvester_state_changed(*args):
     new_state = args[0]
     state_str = HarvesterState.STATE_DESC.get(new_state, "Unknown").upper()

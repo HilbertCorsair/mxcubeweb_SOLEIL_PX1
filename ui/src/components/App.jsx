@@ -12,6 +12,7 @@ import SampleListViewContainer from '../containers/SampleListViewContainer';
 import EquipmentContainer from '../containers/EquipmentContainer';
 import RemoteAccessContainer from '../containers/RemoteAccessContainer';
 import HelpContainer from '../containers/HelpContainer';
+import DataViewer from './DataViewer/DataViewer';
 import Main from './Main';
 import LoadingScreen from './LoadingScreen/LoadingScreen';
 
@@ -44,6 +45,10 @@ const router = createBrowserRouter([
           {
             path: 'datacollection',
             element: <SampleViewContainer />,
+          },
+          {
+            path: 'data',
+            element: <DataViewer />,
           },
           {
             path: 'equipment',

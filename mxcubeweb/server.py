@@ -224,6 +224,7 @@ class Server:
         )
 
         from mxcubeweb.routes.beamline import init_route as init_beamline_route
+        from mxcubeweb.routes.dataviewer import init_route as init_dataviewer_route
         from mxcubeweb.routes.detector import init_route as init_detector_route
         from mxcubeweb.routes.diffractometer import (
             init_route as init_diffractometer_route,
@@ -250,6 +251,10 @@ class Server:
 
         Server._register_route(
             init_detector_route, mxcube, f"{url_root_prefix}/detector"
+        )
+
+        Server._register_route(
+            init_dataviewer_route, mxcube, f"{url_root_prefix}/dataviewer"
         )
 
         Server._register_route(
