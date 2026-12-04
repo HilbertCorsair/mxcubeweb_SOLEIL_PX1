@@ -24,6 +24,7 @@ def init_route(app, server, url_prefix):
 
     @server.route("/samplegrid")
     @server.route("/datacollection")
+    @server.route("/data")
     @server.route("/equipment")
     @server.route("/logging")
     @server.route("/remoteaccess")

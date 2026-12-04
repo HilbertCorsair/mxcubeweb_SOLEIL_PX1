@@ -42,6 +42,16 @@ const router = createBrowserRouter([
             element: <SampleViewContainer />,
           },
           {
+            path: 'data',
+            // h5web and three.js load only when the tab is opened
+            async lazy() {
+              const { default: DataViewer } = await import(
+                './DataViewer/DataViewer'
+              );
+              return { Component: DataViewer };
+            },
+          },
+          {
             path: 'equipment',
             element: <EquipmentContainer />,
           },

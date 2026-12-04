@@ -1,0 +1,11 @@
+%YAML 1.2
+---
+# Collected-data viewer: the "Data vis." tab. Needs mxcubecore[dataviewer].
+# Datasets under the session directory (/tmp in the demo) can always be
+# opened; add data_roots for other directories.
+class: mxcubecore.HardwareObjects.DataViewer.DataViewer
+configuration:
+  data_roots: []
+  workers: 2
+  decode_processes: 3
+  follow_collect: true

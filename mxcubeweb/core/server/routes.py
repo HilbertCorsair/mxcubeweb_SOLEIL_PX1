@@ -1,5 +1,6 @@
 from mxcubeweb.core.server.resource_handler import ResourceHandlerFactory
 from mxcubeweb.routes.csp_report import init_route as init_csp_route
+from mxcubeweb.routes.dataviewer import init_route as init_dataviewer_route
 from mxcubeweb.routes.harvester import init_route as init_harvester_route
 from mxcubeweb.routes.login import init_route as init_login_route
 from mxcubeweb.routes.main import init_route as init_main_route
@@ -21,6 +22,9 @@ def register_routes(server, mxcube_app, cfg):  # noqa: ARG001
     )
     _register_route(
         server, init_harvester_route, mxcube_app, f"{url_root_prefix}/harvester"
+    )
+    _register_route(
+        server, init_dataviewer_route, mxcube_app, f"{url_root_prefix}/dataviewer"
     )
 
     ResourceHandlerFactory.register_with_server(server.flask)

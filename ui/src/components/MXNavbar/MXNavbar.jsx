@@ -19,6 +19,12 @@ function MXNavbar() {
     (state) => state.uiproperties?.equipment?.show_for_staff_only ?? false,
   );
   const canAccessEquipment = !showForStaffOnly || isstaff;
+  // the data viewer tab, when the beamline has one (the data_viewer role)
+  const hasDataViewer = useSelector((state) =>
+    Object.values(state.beamline.hardwareObjects).some(
+      (ho) => ho.type === 'DATAVIEWER',
+    ),
+  );
 
   const mode = useSelector((state) => state.general.mode);
   const modeDescription = useSelector((state) => state.general.modeDescription);
@@ -72,6 +78,11 @@ function MXNavbar() {
             >
               Data collection
             </Nav.Link>
+            {hasDataViewer && (
+              <Nav.Link as={NavLink} className={styles.navLink} to="/data">
+                Data vis.
+              </Nav.Link>
+            )}
             {canAccessEquipment && (
               <Nav.Link as={NavLink} className={styles.navLink} to="/equipment">
                 Equipment

@@ -19,6 +19,7 @@ def test_beamline_get_all_attribute(client):
         "beam.aperture",
         "beamline_actions",
         "cryo",
+        "data_viewer",
         "detector",
         "detector.detector_distance",
         "diffractometer",
