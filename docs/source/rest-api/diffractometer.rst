@@ -2,5 +2,6 @@
 Diffractometer REST API
 ***********************
 
-.. autoflask:: mxcubeweb:build_server_and_config(test=True, argv=[])[0]
-    :blueprints: diffractometer
+.. autoflask:: mxcubeweb:mxcube.server.flask
+    :blueprints: diffractometeradapter
+    :include-empty-docstring:

@@ -2,5 +2,6 @@
 Sample view REST API
 ********************
 
-.. autoflask:: mxcubeweb:build_server_and_config(test=True, argv=[])[0]
-    :blueprints: sampleview
+.. autoflask:: mxcubeweb:mxcube.server.flask
+    :blueprints: sample_view
+    :include-empty-docstring:
