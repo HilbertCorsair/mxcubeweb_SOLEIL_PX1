@@ -22,14 +22,14 @@ def init_route(app, server, url_prefix):
         """Login into mxcube application.
 
         :returns: Response Object, Content-Type: application/json, an object
-        containing following info:
+            containing following info::
 
-        {'status':{ 'code': 'ok', 'msg': msg },
-            'Proposal': proposal,
-            'session': todays_session,
-            'local_contact': local_contact,
-            'person': someone,
-            'laboratory': a_laboratory]}
+                {'status':{ 'code': 'ok', 'msg': msg },
+                    'Proposal': proposal,
+                    'session': todays_session,
+                    'local_contact': local_contact,
+                    'person': someone,
+                    'laboratory': a_laboratory]}
 
         Status code set to:
         200: On success
@@ -85,16 +85,16 @@ def init_route(app, server, url_prefix):
         """Retrieve session/login info.
 
         :returns: Response Object, Content-Type: application/json, an object
-                containing::
+            containing::
 
-            {'synchrotron_name': synchrotron_name,
-            'beamline_name': beamline_name,
-            'loginType': loginType,
-            'loggedIn': True,
-            'Proposal': proposal, 'session': todays_session,
-            'local_contact': local_contact,
-            'person': someone,
-            'laboratory': a_laboratory']}}
+                {'synchrotron_name': synchrotron_name,
+                'beamline_name': beamline_name,
+                'loginType': loginType,
+                'loggedIn': True,
+                'Proposal': proposal, 'session': todays_session,
+                'local_contact': local_contact,
+                'person': someone,
+                'laboratory': a_laboratory']}}
 
         Status code set to:
         200: On success

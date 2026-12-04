@@ -2,5 +2,6 @@
 LIMS REST API
 *************
 
-.. autoflask:: mxcubeweb:build_server_and_config(test=True, argv=[])[0]
+.. autoflask:: mxcubeweb:mxcube.server.flask
     :blueprints: lims
+    :include-empty-docstring:
