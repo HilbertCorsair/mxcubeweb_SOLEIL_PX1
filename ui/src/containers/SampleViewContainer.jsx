@@ -15,6 +15,7 @@ import { showTaskForm } from '../actions/taskForm';
 import BeamlineSetupContainer from './BeamlineSetupContainer';
 import SampleQueueContainer from './SampleQueueContainer';
 import UserMessage from '../components/Notify/UserMessage';
+import ChatPanel from '../components/Chat/ChatPanel';
 import { QUEUE_RUNNING } from '../constants';
 import DefaultErrorBoundary from './DefaultErrorBoundary';
 import { syncWithCrims } from '../actions/sampleGrid';
@@ -45,6 +46,8 @@ class SampleViewContainer extends Component {
     // A point's items are shown in SampleImage's menu
     this.pointMenuItems = (type) =>
       this.contextMenu.current.menuOptions()[type];
+    // The tab shown in the chat/log panel under the queue
+    this.state = { dockTab: 'log' };
   }
 
   getControlAvailability(name) {
@@ -64,6 +67,7 @@ class SampleViewContainer extends Component {
     }
 
     const { sourceScale, imageRatio } = this.props.sampleViewState;
+    const { dockTab } = this.state;
     const { currentSampleID } = this.props;
     const [points, lines, grids, twoDPoints] = [{}, {}, {}, {}];
     const selectedGrids = [];
@@ -108,8 +112,8 @@ class SampleViewContainer extends Component {
             <BeamlineSetupContainer />
           </DefaultErrorBoundary>
         </div>
-        {/* side | video | queue, then side | log: the queue ends with the
-            video, the log fills down to the window bottom */}
+        {/* side | video | right: the queue over the chat/log panel, so
+            nothing sits under the video */}
         <div className={styles.layout}>
           <aside className={styles.side}>
             <DefaultErrorBoundary>
@@ -225,23 +229,52 @@ class SampleViewContainer extends Component {
               />
             </DefaultErrorBoundary>
           </section>
-          <section className={styles.queue}>
-            <div className={styles.fill}>
-              <DefaultErrorBoundary>
-                <SampleQueueContainer />
-              </DefaultErrorBoundary>
-            </div>
-          </section>
-          <section className={`${styles.panel} ${styles.log}`}>
-            <div className={styles.panelTitle}>
-              <span className="fas fa-info-circle me-2" />
-              Log messages
-            </div>
-            {/* column-reverse keeps the newest line in view */}
-            <div className={styles.logScroller}>
-              <UserMessage messages={this.props.logRecords} />
-            </div>
-          </section>
+          <div className={styles.right}>
+            <section className={styles.queue}>
+              <div className={styles.fill}>
+                <DefaultErrorBoundary>
+                  <SampleQueueContainer />
+                </DefaultErrorBoundary>
+              </div>
+            </section>
+            <section className={`${styles.panel} ${styles.dock}`}>
+              <div className={styles.tabs} role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={dockTab === 'chat'}
+                  className={dockTab === 'chat' ? styles.activeTab : styles.tab}
+                  onClick={() => this.setState({ dockTab: 'chat' })}
+                >
+                  <span className="fas fa-comments me-2" />
+                  Chat
+                  {dockTab !== 'chat' && this.props.chatMessageCount > 0 && (
+                    <span className={styles.badge}>
+                      {this.props.chatMessageCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={dockTab === 'log'}
+                  className={dockTab === 'log' ? styles.activeTab : styles.tab}
+                  onClick={() => this.setState({ dockTab: 'log' })}
+                >
+                  <span className="fas fa-info-circle me-2" />
+                  Log messages
+                </button>
+              </div>
+              {/* Both tabs stay mounted: scroll and draft survive a switch */}
+              <div className={styles.tabBody} hidden={dockTab !== 'chat'}>
+                <ChatPanel docked active={dockTab === 'chat'} />
+              </div>
+              {/* column-reverse keeps the newest line in view */}
+              <div className={styles.logScroller} hidden={dockTab !== 'log'}>
+                <UserMessage messages={this.props.logRecords} />
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     );
@@ -282,6 +315,7 @@ function mapStateToProps(state) {
     selectedDrop: state.sampleChanger.selectedDrop,
     crystalList: state.sampleGrid.crystalList,
     logRecords: state.logger.logRecords,
+    chatMessageCount: state.remoteAccess.chatMessageCount,
   };
 }
 
