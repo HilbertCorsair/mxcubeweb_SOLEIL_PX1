@@ -67,6 +67,9 @@ export default function UnattendedCollectItem(props) {
   const last = tasks.at(-1);
   const summary = groupSummary(tasks);
   const pending = summary.state === TASK_UNCOLLECTED && summary.done === 0;
+  // An X-ray centring is the same kind of group, without a collect to edit
+  const hasCollect = tasks.some((task) => task.parameters.method === 'collect');
+  const label = first.groupLabel ?? 'Unattended collect';
   const rowData = (task) => displayData[task.queueID] || {};
 
   return (
@@ -78,7 +81,7 @@ export default function UnattendedCollectItem(props) {
         <b>
           <span className="node-name" style={{ display: 'flex' }}>
             <i className="fas fa-layer-group me-2" />
-            Unattended collect ({summary.done}/{tasks.length}
+            {label} ({summary.done}/{tasks.length}
             {summary.running && ` — ${summary.running}`})
           </span>
         </b>
@@ -95,15 +98,17 @@ export default function UnattendedCollectItem(props) {
         </span>
         {!readOnly && pending && (
           <>
-            <i
-              className="fas fa-pen"
-              title="Edit the acquisition parameters"
-              onClick={() => props.showForm(first.type, sampleId, first, -1)}
-              style={{ ...ICON_STYLE, color: '#337ab7' }}
-            />
+            {hasCollect && (
+              <i
+                className="fas fa-pen"
+                title="Edit the acquisition parameters"
+                onClick={() => props.showForm(first.type, sampleId, first, -1)}
+                style={{ ...ICON_STYLE, color: '#337ab7' }}
+              />
+            )}
             <i
               className="fas fa-times"
-              title="Remove the unattended collect"
+              title={`Remove the ${label.toLowerCase()}`}
               onClick={() => props.deleteTask(sampleId, index)}
               style={{ ...ICON_STYLE, color: '#d9534f' }}
             />

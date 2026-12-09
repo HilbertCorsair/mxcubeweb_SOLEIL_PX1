@@ -171,10 +171,15 @@ export class ConfirmCollectDialog extends React.Component {
     );
   }
 
-  /** True when this run is driven by the unattended pipeline. */
+  /**
+   * True when this run is driven by the unattended pipeline. An X-ray
+   * centring is a group of the same type, on the grid (shape id) the user drew.
+   */
   isUnattendedRun() {
     return this.tasksToCollect().some(
-      (task) => task.type === 'UnattendedCollect',
+      (task) =>
+        task.type === 'UnattendedCollect' &&
+        typeof task.parameters.shape !== 'string',
     );
   }
 
