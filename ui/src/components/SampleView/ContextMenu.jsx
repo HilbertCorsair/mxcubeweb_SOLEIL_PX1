@@ -456,6 +456,12 @@ export default class ContextMenu extends React.Component {
       return;
     }
 
+    // The task takes the grid over (scanned, then pinned on the sample):
+    // released from the selection, which would otherwise hold it in place
+    this.props.sampleViewActions.updateShapes([
+      { id: shape.id, selected: false },
+    ]);
+
     this.props.addTask(
       [sampleID],
       {
