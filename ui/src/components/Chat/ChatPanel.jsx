@@ -86,10 +86,13 @@ function ChatMessage({ record, username }) {
   );
 }
 
-/* The session chat: a draggable popup toggled by the launcher button at the
-   bottom right of every page. Markdown messages, files shared by the
-   paperclip, drag and drop or paste. */
-function ChatPanel() {
+/* The session chat. Markdown messages, files shared by the paperclip, drag
+   and drop or paste. Two shells for the same body:
+   - default: a draggable popup toggled by the launcher button at the bottom
+     right of the page (every page but Data collection, see Main.jsx);
+   - docked: the Chat tab of the Data collection page, under the queue;
+     `active` says whether that tab is shown. */
+function ChatPanel({ docked = false, active = false }) {
   const dispatch = useDispatch();
   const username = useSelector((state) => state.login.user.username);
   const muted = Boolean(useSelector((state) => state.login.user.muted));
@@ -122,12 +125,13 @@ function ChatPanel() {
     })();
   }, [dispatch]);
 
-  // What arrives while the popup is open is read
+  // What arrives while the popup is open (or the tab shown) is read
+  const shown = docked ? active : isOpen;
   useEffect(() => {
-    if (isOpen && unread > 0 && !document.hidden) {
+    if (shown && unread > 0 && !document.hidden) {
       dispatch(resetChatMessageCount());
     }
-  }, [isOpen, unread, dispatch]);
+  }, [shown, unread, dispatch]);
 
   async function send() {
     const message = text.trim();
@@ -176,6 +180,95 @@ function ChatPanel() {
     upload([...e.dataTransfer.files]);
   }
 
+  const dropProps = {
+    onDragOver: (e) => {
+      e.preventDefault();
+      setDragging(!muted);
+    },
+    onDragLeave: () => setDragging(false),
+    onDrop,
+  };
+  const mutedNote = muted && (
+    <span className={styles.mutedNote}>You have been muted by staff</span>
+  );
+
+  const body = (
+    <>
+      {/* column-reverse keeps the list scrolled to the newest
+          message, unless the reader has scrolled up */}
+      <div className={styles.scroller}>
+        <div className={styles.messages}>
+          {messages.map((record) => (
+            <ChatMessage key={record.key} record={record} username={username} />
+          ))}
+          {pendingPrompt && <HandoverPrompt handover={pending} />}
+        </div>
+      </div>
+      {error && <div className={styles.error}>{error}</div>}
+      <div className={styles.composer}>
+        <Button
+          variant="outline-secondary"
+          size="sm"
+          title="Share a file (or drop / paste it here)"
+          disabled={muted || uploading}
+          onClick={() => fileInput.current.click()}
+        >
+          <span
+            className={
+              uploading ? 'fas fa-spinner fa-spin' : 'fas fa-paperclip'
+            }
+          />
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          aria-label="Share a file"
+          onChange={(e) => {
+            upload([...e.target.files]);
+            e.target.value = '';
+          }}
+        />
+        <textarea
+          className={`form-control form-control-sm ${styles.input}`}
+          aria-label="Chat message"
+          rows={Math.min(6, text.split('\n').length)}
+          placeholder={
+            muted
+              ? 'Muted'
+              : 'Message (markdown: **bold**, `code`, ```code block```) - Shift+Enter for a new line'
+          }
+          disabled={muted}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+        />
+        <Button
+          size="sm"
+          disabled={muted || !text.trim()}
+          onClick={send}
+          title="Send (Enter)"
+        >
+          <span className="fas fa-paper-plane" />
+        </Button>
+      </div>
+    </>
+  );
+
+  if (docked) {
+    return (
+      <div
+        className={`${styles.docked} ${dragging ? styles.dragging : ''}`}
+        {...dropProps}
+      >
+        {mutedNote && <div className={styles.dockedNote}>{mutedNote}</div>}
+        {body}
+      </div>
+    );
+  }
+
   return (
     <div className={styles.widget}>
       <Draggable cancel={`textarea, input, a, img, .${styles.scroller}`}>
@@ -183,86 +276,14 @@ function ChatPanel() {
           <div
             className={`${styles.panel} ${dragging ? styles.dragging : ''}`}
             hidden={!isOpen}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(!muted);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={onDrop}
+            {...dropProps}
           >
             <div className={styles.title}>
               <span className="fas fa-comments me-2" />
               Session chat
-              {muted && (
-                <span className={styles.mutedNote}>
-                  You have been muted by staff
-                </span>
-              )}
+              {mutedNote}
             </div>
-            {/* column-reverse keeps the list scrolled to the newest
-                message, unless the reader has scrolled up */}
-            <div className={styles.scroller}>
-              <div className={styles.messages}>
-                {messages.map((record) => (
-                  <ChatMessage
-                    key={record.key}
-                    record={record}
-                    username={username}
-                  />
-                ))}
-                {pendingPrompt && <HandoverPrompt handover={pending} />}
-              </div>
-            </div>
-            {error && <div className={styles.error}>{error}</div>}
-            <div className={styles.composer}>
-              <Button
-                variant="outline-secondary"
-                size="sm"
-                title="Share a file (or drop / paste it here)"
-                disabled={muted || uploading}
-                onClick={() => fileInput.current.click()}
-              >
-                <span
-                  className={
-                    uploading ? 'fas fa-spinner fa-spin' : 'fas fa-paperclip'
-                  }
-                />
-              </Button>
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                hidden
-                aria-label="Share a file"
-                onChange={(e) => {
-                  upload([...e.target.files]);
-                  e.target.value = '';
-                }}
-              />
-              <textarea
-                className={`form-control form-control-sm ${styles.input}`}
-                aria-label="Chat message"
-                rows={Math.min(6, text.split('\n').length)}
-                placeholder={
-                  muted
-                    ? 'Muted'
-                    : 'Message (markdown: **bold**, `code`, ```code block```) - Shift+Enter for a new line'
-                }
-                disabled={muted}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={onKeyDown}
-                onPaste={onPaste}
-              />
-              <Button
-                size="sm"
-                disabled={muted || !text.trim()}
-                onClick={send}
-                title="Send (Enter)"
-              >
-                <span className="fas fa-paper-plane" />
-              </Button>
-            </div>
+            {body}
           </div>
           <button
             type="button"

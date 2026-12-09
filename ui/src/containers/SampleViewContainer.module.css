@@ -21,10 +21,8 @@
   overflow-y: auto;
   display: grid;
   grid-template-columns: minmax(10rem, 12%) minmax(0, 50%) minmax(0, 1fr);
-  grid-template-rows: auto minmax(14rem, 1fr);
-  grid-template-areas:
-    'side video queue'
-    'side log log';
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'side video right';
   gap: var(--gap);
   padding: var(--gap) 0.75rem;
 }
@@ -40,12 +38,22 @@
   min-width: 0;
 }
 
-/* The row is as tall as the video: the queue fills it and scrolls inside,
-   it never makes the row taller */
+/* The queue over the chat/log panel, as tall as the window */
+.right {
+  grid-area: right;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The queue takes what the panel leaves and scrolls inside, it never makes
+   the column taller */
 .queue {
-  grid-area: queue;
+  flex: 1 1 auto;
   position: relative;
-  min-height: 20rem;
+  min-height: 12rem;
 }
 
 .fill {
@@ -54,8 +62,66 @@
   display: flex;
 }
 
-.log {
-  grid-area: log;
+.dock {
+  flex: 0 0 clamp(14rem, 38%, 26rem);
+}
+
+.tabs {
+  flex: none;
+  display: flex;
+  background-color: #eef;
+  border-bottom: 1px solid var(--bs-border-color);
+  border-radius: 4px 4px 0 0;
+}
+
+.tab,
+.activeTab {
+  position: relative;
+  padding: 0.35rem 0.9rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--bs-secondary-color);
+  font-weight: bold;
+}
+
+.tab:hover {
+  color: var(--bs-body-color);
+}
+
+.activeTab {
+  background: #fff;
+  color: var(--bs-body-color);
+  border-bottom-color: #317fc4;
+}
+
+.tabs > :first-child {
+  border-top-left-radius: 4px;
+}
+
+.badge {
+  margin-left: 0.4rem;
+  min-width: 1.3rem;
+  padding: 0 0.35rem;
+  display: inline-block;
+  border-radius: 0.65rem;
+  background: #ff4757;
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.3rem;
+  text-align: center;
+}
+
+.tabBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tabBody[hidden],
+.logScroller[hidden] {
+  display: none;
 }
 
 .panel {
@@ -65,15 +131,6 @@
   background: #fff;
   border: 1px solid var(--bs-border-color);
   border-radius: 4px;
-}
-
-.panelTitle {
-  flex: none;
-  padding: 0.35rem 0.75rem;
-  background-color: #eef;
-  border-bottom: 1px solid var(--bs-border-color);
-  border-radius: 4px 4px 0 0;
-  font-weight: bold;
 }
 
 .logScroller {
@@ -89,7 +146,7 @@
   .layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    grid-template-areas: 'side' 'video' 'queue' 'log';
+    grid-template-areas: 'side' 'video' 'right';
   }
 
   .side {
@@ -97,10 +154,12 @@
   }
 
   .queue {
+    flex: none;
     height: 32rem;
   }
 
-  .log {
+  .dock {
+    flex: none;
     height: 20rem;
   }
 }

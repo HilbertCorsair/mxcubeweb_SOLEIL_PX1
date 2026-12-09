@@ -21,6 +21,8 @@
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^5.15.4",
+    "@h5web/lib": "9.0.0",
+    "@react-three/fiber": "7.0.29",
     "@redux-devtools/extension": "3.3.0",
     "@rjsf/core": "5.13.1",
     "@rjsf/utils": "5.13.1",
@@ -32,6 +34,7 @@
     "immutability-helper": "^3.1.1",
     "lodash": "^4.17.21",
     "markdown-it": "^14.1.0",
+    "ndarray": "1.0.19",
     "react": "^17.0.2",
     "react-bootstrap": "2.8.0",
     "react-collapsible": "^2.10.0",
@@ -54,6 +57,7 @@
     "redux-thunk": "^2.4.2",
     "slick-carousel": "^1.8.1",
     "socket.io-client": "^4.8.1",
+    "three": "0.141.0",
     "wretch": "2.7.0"
   },
   "devDependencies": {

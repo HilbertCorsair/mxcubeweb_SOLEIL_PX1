@@ -53,6 +53,10 @@ class Beamline(ComponentBase):
             msg = "error connecting to beamline actions hardware object signals"
             logging.getLogger("MX3.HWR").exception(msg)
 
+        data_viewer = getattr(HWR.beamline, "data_viewer", None)
+        if data_viewer:
+            data_viewer.connect("liveFrame", signals.data_viewer_live_frame)
+
         if HWR.beamline.xrf_spectrum:
             HWR.beamline.xrf_spectrum.connect(
                 HWR.beamline.xrf_spectrum,

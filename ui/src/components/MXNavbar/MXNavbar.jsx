@@ -71,6 +71,9 @@ function MXNavbar() {
             >
               Data collection
             </Nav.Link>
+            <Nav.Link as={NavLink} className={styles.navLink} to="/data">
+              Data vis.
+            </Nav.Link>
             <Nav.Link as={NavLink} className={styles.navLink} to="/equipment">
               Equipment
             </Nav.Link>

@@ -73,7 +73,8 @@ function Main() {
         <Outlet />
       </Stack>
 
-      <ChatPanel />
+      {/* Data collection has the chat in its chat/log panel */}
+      {pathname !== '/datacollection' && <ChatPanel />}
     </div>
   );
 }

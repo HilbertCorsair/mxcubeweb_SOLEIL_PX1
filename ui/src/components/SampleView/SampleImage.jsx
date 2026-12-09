@@ -79,10 +79,10 @@ const NOT_DRAWN_PROPS = new Set([
   'hardwareObjects',
 ]);
 
-// Kept free under the video for the chat and log row (its 14rem minimum plus
-// the grid gap and padding, see SampleViewContainer.module.css), and the
+// Kept free under the video: the grid's bottom padding and a small margin
+// (nothing else sits under it, see SampleViewContainer.module.css), and the
 // smallest video worth fitting to the window height at all
-const BELOW_VIDEO_PX = 16 * 16;
+const BELOW_VIDEO_PX = 16;
 const MIN_VIDEO_HEIGHT_PX = 200;
 // While shapes slide (overlayMotion.js), about 30 frames a second
 const MOTION_FRAME_MS = 33;
@@ -391,10 +391,9 @@ export default class SampleImage extends React.Component {
     this.drawGridPlugin.endDrawing();
   }
 
-  // Fit the frame in its column and in the window height left above the chat
-  // and log row, whatever the camera's aspect (the OAV is wider than the robot
-  // camera): a tall frame is narrowed and centred rather than pushing the
-  // panels below it out of the window.
+  // Fit the frame in its column and in the window height, whatever the
+  // camera's aspect (the OAV is wider than the robot camera): a tall frame is
+  // narrowed and centred rather than making the page scroll.
   setImageRatio(props = this.props) {
     if (props.autoScale) {
       const wrapper = document.querySelector('#outsideWrapper');
