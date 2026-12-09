@@ -235,6 +235,18 @@ class SampleChanger(ComponentBase):
             if sample["location"] != "Manual":
                 signals.loaded_sample_changed(sc.get_loaded_sample())
 
+            # The mounted sample is the queue's current sample node: whatever
+            # is then done on it (X-ray centring, characterisation,
+            # collection) is queued as a task under it
+            mounted = self.get_current_sample()
+            if mounted and mounted["sampleID"] not in self.app.queue.queue_to_dict():
+                item = {**mounted, "type": "Sample", "tasks": []}
+                item.pop("queueID", None)
+                self.app.queue.queue_add_item([item])
+                self.app.server.emit(
+                    "queue", {"Signal": "update", "message": "all"}, namespace="/hwr"
+                )
+
             if sid and current_queue.get(sid, False):
                 node_id = current_queue[sid]["queueID"]
                 self.app.queue.set_enabled_entry(node_id, False)
