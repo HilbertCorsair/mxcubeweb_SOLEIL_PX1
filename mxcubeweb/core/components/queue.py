@@ -262,10 +262,16 @@ class Queue(ComponentBase):
                 where state: {0, 1, 2, 3} = {in_queue, running, success, failed}
                 {'sample': sample, 'idx': index, 'queue_id': node_id}
         """
-        try:
-
-            node, entry = self.get_entry(node_id)
-        except Exception:
+        node = (
+            HWR.beamline.queue_model.get_node(int(node_id))
+            if node_id is not None
+            else None
+        )
+        entry = node and HWR.beamline.queue_manager.get_entry_with_model(node)
+        if entry is None:
+            # Not a queue node (a characterisation's reference collection, a
+            # diffraction plan collection) or no longer queued: nothing ran
+            # for it. get_entry() would hand back the QueueManager instead.
             return (True, UNCOLLECTED)
 
         enabled = node.is_enabled()
