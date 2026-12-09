@@ -603,19 +603,23 @@ class Queue(ComponentBase):
     def _handle_unattended_collect(self, sample_node, group):
         """One row per task, tied together by the node id of their task group.
 
-        The parameters are those of the data collection of the group.
+        The parameters are those of the data collection of the group, or for
+        an X-ray centring (no data collection) its seed: grid and prefix.
         """
-        parameters = self._handle_dc(sample_node, group.get_data_collection())[
-            "parameters"
-        ]
+        dc = group.get_data_collection()
+        if dc is None:
+            parameters = dict(group.seed)
+        else:
+            parameters = self._handle_dc(sample_node, dc)["parameters"]
 
-        # So that the group is rebuilt with the same path
-        with contextlib.suppress(Exception):
-            subdir = os.path.relpath(
-                parameters["path"], HWR.beamline.session.get_base_image_directory()
-            )
-            if subdir != "." and not subdir.startswith(".."):
-                parameters["subdir"] = subdir
+            # So that the group is rebuilt with the same path
+            with contextlib.suppress(Exception):
+                subdir = os.path.relpath(
+                    parameters["path"],
+                    HWR.beamline.session.get_base_image_directory(),
+                )
+                if subdir != "." and not subdir.startswith(".."):
+                    parameters["subdir"] = subdir
 
         return [
             {
@@ -629,6 +633,7 @@ class Queue(ComponentBase):
                 "checked": task.is_enabled(),
                 "state": self.get_node_state(task._node_id)[1],
                 "groupID": group._node_id,
+                "groupLabel": group.get_display_name(),
             }
             for i, task in enumerate(group.get_children())
         ]
@@ -1137,7 +1142,13 @@ class Queue(ComponentBase):
             elif item_t == "UnattendedCollect":
                 # A queued unattended collect is one row per task, the first
                 # one rebuilds it
-                if not item["parameters"].get("groupIndex"):
+                if item["parameters"].get("groupIndex"):
+                    pass
+                elif isinstance(item["parameters"].get("shape"), str):
+                    # An X-ray centring: its rows carry the grid id, those
+                    # of an unattended collect the shape -1 of their collect
+                    self.add_xray_centring(sample_node_id, item)
+                else:
                     self.add_unattended_collect(sample_node_id, item)
             elif item_t == "Sample":
                 pass
@@ -1739,13 +1750,18 @@ class Queue(ComponentBase):
 
         return dc_model._node_id
 
-    def add_unattended_collect(self, node_id, task):
+    def add_unattended_collect(
+        self, node_id, task, tasks=qmo.UNATTENDED_TASKS, name=None, seed=None
+    ):
         """Add an unattended collect to the sample with id: <node_id>.
 
         One task group with one task node per task, executed in order.
 
         :param int node_id: id of the sample to which the task belongs
         :param dict task: task data
+        :param tuple tasks: the tasks of the group, see qmo.UNATTENDED_TASKS
+        :param str name: name of the group, "Unattended collect" by default
+        :param dict seed: what the tasks find in their context when they start
 
         :returns: The queue id of the task group
         """
@@ -1755,6 +1771,10 @@ class Queue(ComponentBase):
 
         sample_model, sample_entry = self.get_entry(node_id)
         group_model = qmo.UnattendedCollect()
+        if name:
+            group_model.set_name(name)
+        group_model.seed = dict(seed or {})
+        group_model.reset_context()
         group_model.set_origin(ORIGIN_MX3)
         group_model.set_enabled(True)
         HWR.beamline.queue_model.add_child(sample_model, group_model)
@@ -1763,7 +1783,7 @@ class Queue(ComponentBase):
         sample_entry.enqueue(group_entry)
 
         try:
-            for label, method, kwargs, needs_spots in qmo.UNATTENDED_TASKS:
+            for label, method, kwargs, needs_spots in tasks:
                 if method == qmo.UnattendedDataCollection.method:
                     model, entry = self._create_unattended_dc(task, sample_model)
                 else:
@@ -2021,38 +2041,29 @@ class Queue(ComponentBase):
         Adds an X-ray centring on the grid task["parameters"]["shape"] to the
         sample with id: <node_id>
 
-        :returns: The queue id of the X-ray centring
+        The centring tasks of the unattended collect (grid scan, line scans,
+        finalize centring), in a task group of their own, on that grid.
+
+        :returns: The queue id of the task group
         :rtype: int
         """
-        sample_model, sample_entry = self.get_entry(node_id)
+        sample_model, _ = self.get_entry(node_id)
         params = task["parameters"]
-        grid = HWR.beamline.sample_view.get_shape(params["shape"])
 
-        # Only omega back to where the grid was drawn: the grid's centred
-        # position is its top-left corner
-        xc_model = qmo.XrayCentring2(
-            motor_positions={"phi": grid.get_centred_position().as_dict().get("phi")}
+        if HWR.beamline.sample_view.get_shape(params["shape"]) is None:
+            msg = f"X-ray centring: grid {params['shape']} not found"
+            raise RuntimeError(msg)
+
+        prefix = params.get("prefix") or HWR.beamline.session.get_default_prefix(
+            sample_model
         )
-        xc_model.init_from_task_data(sample_model, params)
-        xc_model.set_name("X-ray centring")
-        xc_model.shape = params["shape"]
-        xc_model.set_origin(ORIGIN_MX3)
-        xc_model.set_enabled(True)
-        xc_entry = qe.XrayCentring2QueueEntry(Mock(), xc_model)
-        xc_entry.set_enabled(True)
-
-        group_model = qmo.TaskGroup()
-        group_model.set_origin(ORIGIN_MX3)
-        group_model.set_enabled(True)
-        HWR.beamline.queue_model.add_child(sample_model, group_model)
-        HWR.beamline.queue_model.add_child(group_model, xc_model)
-
-        group_entry = qe.TaskGroupQueueEntry(Mock(), group_model)
-        group_entry.set_enabled(True)
-        sample_entry.enqueue(group_entry)
-        group_entry.enqueue(xc_entry)
-
-        return xc_model._node_id
+        return self.add_unattended_collect(
+            node_id,
+            task,
+            qmo.XRAY_CENTRING_TASKS,
+            name="X-ray centring",
+            seed={"shape": params["shape"], "prefix": prefix},
+        )
 
     def add_test_task(self, node_id, task):
         """
