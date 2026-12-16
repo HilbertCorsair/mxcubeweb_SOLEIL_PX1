@@ -145,7 +145,7 @@ update the browser.
 ║                                → add_unattended_collect()                                     ║
 ║ add_unattended_collect :1705                                                                  ║
 ║   ├─ qmo.UnattendedCollect()           + UnattendedCollectQueueEntry   → under the sample     ║
-║   ├─ for (label, method, kwargs, needs_spots) in qmo.UNATTENDED_TASKS:                        ║
+║   ├─ for (label, method, kwargs, needs) in qmo.UNATTENDED_TASKS:                              ║
 ║   │     method != "collect" → qmo.UnattendedTask        + UnattendedTaskQueueEntry            ║
 ║   │     method == "collect" → _create_unattended_dc :1748                                     ║
 ║   │                            form params ∪ defaults, subdir = sample name,                  ║
@@ -163,14 +163,15 @@ update the browser.
 ║ 3. mxcubecore queue                                                   mxcubecore  mxcubecore/ ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════╣
 ║ model/queue_model_objects.py  UNATTENDED_TASKS                                                ║
-║   label               method              kwargs      needs_spots                             ║
-║   Centring (zoom 1)   optical_centring    zoom=1      no                                      ║
-║   Centring (zoom 2)   optical_centring    zoom=2      no                                      ║
-║   Grid scan           grid_scan           –           no   ← sets context["found_spots"]      ║
-║   Line scan 1 / 2     line_scan           index=0/1   yes                                     ║
-║   Finalize centring   finalize_centring   –           yes  ← sets context["centred_position"] ║
-║   Data collection     collect             –           yes  (a real DataCollection)            ║
-║   Unmount             unmount             –           no   (always runs)                      ║
+║   label               method              kwargs      needs                                   ║
+║   Positioning         positioning         –           –                                       ║
+║   Centring (zoom 1)   optical_centring    zoom=1      positioning                             ║
+║   Centring (zoom 2)   optical_centring    zoom=2      positioning                             ║
+║   Grid scan           grid_scan           –           optical_centring ← sets found_spots     ║
+║   Line scan 1 / 2     line_scan           index=0/1   found_spots                             ║
+║   Finalize centring   finalize_centring   –           found_spots ← sets centred_position     ║
+║   Data collection     collect             –           found_spots (a real DataCollection)     ║
+║   Unmount             unmount             –           –  (always runs)                        ║
 ║                                                                                               ║
 ║ SampleQueueEntry.execute → mount_sample()        queue_entry/base_queue_entry.py              ║
 ║   sample_view.clear_all → sample_changer.load(wait=True) → LIMS robot action                  ║
@@ -180,11 +181,11 @@ update the browser.
 ║   context = {"found_spots": False}   (shared by all children)                                 ║
 ║                    │                                                                          ║
 ║ UnattendedTaskQueueEntry.execute                 queue_entry/unattended_task.py               ║
-║   needs_spots and not found_spots → SKIPPED                                                   ║
+║   context[needs] is False → SKIPPED                                                           ║
 ║   unmount → kwargs["unload"] = _is_last_sample()                                              ║
 ║   result = getattr(HWR.beamline.unattended_collect, method)(context, **kwargs)                ║
-║     False      → found_spots=False, SKIPPED                                                   ║
-║     exception  → found_spots=False, SKIPPED   (abort_queue, e.g. MurkoUnavailable → ABORT)    ║
+║     False      → context[method]=found_spots=False, SKIPPED                                   ║
+║     exception  → the same   (abort_queue, e.g. DarkView, MurkoUnavailable → ABORT)            ║
 ║                                                                                               ║
 ║ UnattendedDataCollectionQueueEntry.pre_execute   queue_entry/unattended_data_collection.py    ║
 ║   no spots → SKIPPED; else centred_position = CentredPosition(context["centred_position"])    ║
@@ -199,7 +200,7 @@ update the browser.
 ║                                      mxcubecore HardwareObjects/    ║              │
 ╠═════════════════════════════════════════════════════════════════════╣              │
 ║ abstract/AbstractUnattendedCollect.py      the contract             ║              │
-║   optical_centring(ctx, zoom) → bool                                ║              │
+║   positioning(ctx) → bool     optical_centring(ctx, zoom) → bool    ║              │
 ║   grid_scan(ctx) → bool       line_scan(ctx, index) → bool          ║              │
 ║   finalize_centring(ctx) → bool        unmount(ctx, unload)         ║              │
 ║   helpers: murko, detect_loop, add_grid, add_point (generic BLs)    ║              │
@@ -207,6 +208,7 @@ update the browser.
 ║ mockup/UnattendedCollectMockup.py   fake results (tests, mockup BL) ║              │
 ║                                                                     ║              │
 ║ SOLEIL/PX1/PX1UnattendedCollect.py  thin adapter → xray_centring    ║              │
+║   positioning       → run_positioning()                             ║              │
 ║   optical_centring  → run_optical_centring(f"zoom{zoom}")           ║              │
 ║   grid_scan         → begin_centring_session(prefix),               ║              │
 ║                       then run_grid_scan()                          ║              │
@@ -221,10 +223,11 @@ update the browser.
 ║ 5. PX1 hardware objects                   mxcubecore HardwareObjects/SOLEIL/PX1/              ║
 ╠═══════════════════════════════════════════════════════════════════════════════════════════════╣
 ║ PX1XrayCentring.py                                                                            ║
-║   run_optical_centring   move_zoom → start_centring_method(AUTO) → minidiff murko → wait      ║
-║   begin_centring_session clear shapes, fresh frame, generateGridFromAnalysis (murko aoi_bbox) ║
+║   run_positioning        zoom 1 → minidiff.position                                           ║
+║   run_optical_centring   move_zoom → start_centring_method(AUTO) → minidiff → wait            ║
+║   begin_centring_session clear shapes, fresh frame, generateGridFromAnalysis (the scan's box) ║
 ║        → Grid (pinned) on HWR.beamline.sample_view, show_crystal_on_grid                      ║
-║        → report snapshots (2 × 120° rotations)                                                ║
+║        → report snapshots (from the 360° scan, omega does not turn)                           ║
 ║   run_grid_scan          run_mesh (COLLECT phase, Tango collect server raster)                ║
 ║        → do_mesh_analysis (dozor/dials) → heatmap → show_spots_on_shape                       ║
 ║        → move_best_position                                                                   ║
@@ -234,8 +237,8 @@ update the browser.
 ║        → register_center_position (Point shape) → report figure                               ║
 ║   finalize_session       clear shapes, reset; unload ? sc.unload(wash=False) : keep the pin   ║
 ║                                                                                               ║
-║ PX1MiniDiff.py    zoom, phases, murko centring (px1_center_murko, estimate_click_murko),      ║
-║                   crystal_mask                                                                ║
+║ PX1MiniDiff.py    zoom, phases, position, px1_center_scan (or px1_center_murko)               ║
+║ sample_scan.py, loop_finder.py   the image analysis                                           ║
 ║ PX1Collect.py     data_collection_hook inside smargon.procedure("data collection"):           ║
 ║                   prepare_devices_for_collection → _wait_devices_settled → acquisition        ║
 ║                   → omega back → thumbnails/LIMS; _take_crystal_snapshot (CENTRING, light)    ║
@@ -252,7 +255,7 @@ interprets the result. Everything beamline specific is in the hardware object.
 
 What the diagram shows:
 
-- **Two exits from the queue.** Seven of the eight tasks go through
+- **Two exits from the queue.** Eight of the nine tasks go through
   `unattended_collect`. The data collection does not: it goes to the standard `collect`
   object (`AbstractCollect.do_collect` → `PX1Collect`), like any data collection.
 - **`context` is the only state passed between tasks.** `grid_scan` writes
@@ -272,18 +275,19 @@ An unattended collect is one **task group** (`UnattendedCollect`, a `TaskGroup`)
 sample. It has one child per step, in the order of `UNATTENDED_TASKS` in
 `mxcubecore/model/queue_model_objects.py`:
 
-| # | Label | Method called | Needs spots | What PX1 does |
+| # | Label | Method called | Needs | What PX1 does |
 |---|---|---|---|---|
-| 1 | Centring (zoom 1) | `optical_centring(context, zoom=1)` | no | Zoom 1, then one automatic (murko) centring, waited to the end. |
-| 2 | Centring (zoom 2) | `optical_centring(context, zoom=2)` | no | The same at zoom 2. |
-| 3 | Grid scan | `grid_scan(context)` | no | Draws a grid on the loop from the murko analysis and sets the X-ray transmission. Takes snapshots and starts the report, then runs the mesh scan and spot finding. Moves to the best cell and sets `context["found_spots"]`. |
-| 4 | Line scan 1 | `line_scan(context, index=0)` | yes | Helical scan at omega + 120°, spot finding, best position along the line. |
-| 5 | Line scan 2 | `line_scan(context, index=1)` | yes | The same at omega + 240°. |
-| 6 | Finalize centring | `finalize_centring(context)` | yes | Fits the mesh and line results, moves to the centred position and registers it. Saves the report image, then stores the position in `context["centred_position"]`. |
-| 7 | Data collection | (an `UnattendedDataCollection`) | yes | A standard data collection at `context["centred_position"]`. |
-| 8 | Unmount | `unmount(context, unload=...)` | no | Clears the shapes. Unloads the pin only if this is the last sample. |
+| 1 | Positioning | `positioning(context)` | – | Zoom 1. Finds the pin, brings its tip to the beam and onto the omega axis (see below). |
+| 2 | Centring (zoom 1) | `optical_centring(context, zoom=1)` | `positioning` | One 360° turn of omega, the loop to the beam. |
+| 3 | Centring (zoom 2) | `optical_centring(context, zoom=2)` | `positioning` | One 360° turn the other way, the crystals (or else the loop) to the beam, the loop face on. |
+| 4 | Grid scan | `grid_scan(context)` | `optical_centring` | Draws a grid on the crystals or the loop and sets the X-ray transmission. Takes snapshots and starts the report, then runs the mesh scan and spot finding. Moves to the best cell and sets `context["found_spots"]`. |
+| 5 | Line scan 1 | `line_scan(context, index=0)` | `found_spots` | Helical scan at omega + 120°, spot finding, best position along the line. |
+| 6 | Line scan 2 | `line_scan(context, index=1)` | `found_spots` | The same at omega + 240°. |
+| 7 | Finalize centring | `finalize_centring(context)` | `found_spots` | Fits the mesh and line results, moves to the centred position and registers it. Saves the report image, then stores the position in `context["centred_position"]`. |
+| 8 | Data collection | (an `UnattendedDataCollection`) | `found_spots` | A standard data collection at `context["centred_position"]`. |
+| 9 | Unmount | `unmount(context, unload=...)` | – | Clears the shapes. Unloads the pin only if this is the last sample. |
 
-Tasks 1–6 and 8 are `UnattendedTask` nodes run by `UnattendedTaskQueueEntry`. Task 7 is an
+Tasks 1–7 and 9 are `UnattendedTask` nodes run by `UnattendedTaskQueueEntry`. Task 8 is an
 `UnattendedDataCollection`, a subclass of `DataCollection`, run by
 `UnattendedDataCollectionQueueEntry`, a subclass of `DataCollectionQueueEntry`. So the
 collection itself, its LIMS records and its processing are exactly those of an ordinary
@@ -297,7 +301,8 @@ Keys used:
 
 | Key | Set by | Read by |
 |---|---|---|
-| `found_spots` | `grid_scan` (and set to `False` on any failure) | every task with *needs spots* |
+| `found_spots` | `grid_scan` (and set to `False` on any failure) | every task that needs it |
+| the name of each method | the task, when it ends: `False` when it failed, found nothing or was skipped | the tasks that need it |
 | `centred_position` | `finalize_centring` | the data collection |
 | `grid_id`, `point_id` | the generic helpers `add_grid` / `add_point` | — (mockup, other beamlines) |
 
@@ -325,12 +330,12 @@ The sample entry mounts the pin with `mount_sample()`
 The queue manager runs the children of the group in order
 (`QueueManager.__execute_entry`). For each `UnattendedTaskQueueEntry.execute()`:
 
-1. If the task *needs spots* and `context["found_spots"]` is false, it is **skipped**
-   ("… skipped, no spots found").
+1. If the result the task *needs* is false in the context, it is **skipped** ("… skipped,
+   positioning failed"). A result no task has set does not stop it: a task can run alone.
 2. For `unmount`, `unload` is set to `_is_last_sample()`.
 3. It calls `HWR.beamline.unattended_collect.<method>(context, **kwargs)`.
 4. A return value of `False` means "found nothing". The task is skipped and `found_spots`
-   is set to `False`, so the tasks that need spots are skipped too.
+   and the method's own result are set to `False`, so the tasks that need them are skipped.
 
 `UnattendedDataCollectionQueueEntry.pre_execute()` skips the collection when there are no
 spots. Otherwise it sets the acquisition's centred position from
@@ -338,6 +343,7 @@ spots. Otherwise it sets the acquisition's centred position from
 
 On PX1, `PX1UnattendedCollect` maps the methods onto `PX1XrayCentring`:
 
+- `positioning`: `run_positioning()`, see *Positioning and centring on PX1*.
 - `optical_centring`: `run_optical_centring("zoom1" | "zoom2")`. It waits until no other
   centring runs, moves the zoom, starts one `CENTRING_METHOD_AUTO` centring and waits
   for its real end. It returns whether the centring is valid, and raises on a timeout.
@@ -348,6 +354,30 @@ On PX1, `PX1UnattendedCollect` maps the methods onto `PX1XrayCentring`:
 - `finalize_centring`: `finalize_centring()`, then the diffractometer position is copied
   into the context.
 - `unmount`: `finalize_session(unload)`.
+
+#### Positioning and centring on PX1
+
+All steps look for one thing: the goniometer position that puts a point of the sample on
+the beam. It does not depend on omega nor on the zoom, so each step starts from the one
+before (`PX1MiniDiff.position`, `px1_center_scan`).
+
+1. **Look.** An empty view is noise on a smooth light. A dark area is the pin: its support
+   or a thick stem. A view without any light tells nothing: the light is set again, and
+   the queue stops (`DarkView`) if it stays dark.
+2. **Search**, when the view is empty: 4 × −90°, the camera read all along. Then the pin is
+   moved in by half a view and omega turned 4 × +90°, then once more 4 × −90°. Then the
+   positioning fails.
+3. **Follow** the pin to its far end: where it leaves the view goes to the beam, until the
+   tip shows and is on the beam.
+4. **Quarter turn**: gives the depth. The tip goes onto the omega axis, where it stays in
+   view and in focus at every omega.
+5. **Zoom 1**, 360°: the loop. If it fails, the sample is positioned again and omega turned
+   the other way.
+6. **Zoom 2**, 360° the other way: the crystals, looked for around the loop of zoom 1. If it
+   fails, that loop is taken as it is.
+
+Each turn goes the other way than the one before. Each move is checked against the axis
+limits, then against the position reached.
 
 ### 3. Unmount, and the next sample
 
@@ -363,14 +393,14 @@ and the next sample's mount is a chained load, which saves one robot trip per sa
 
 | What happens | Effect |
 |---|---|
-| A method returns `False` (no loop, no spots) | The task is **skipped**. The later tasks that need spots are skipped, and the **unmount still runs**. The queue goes on with the next sample. |
+| A method returns `False` (no loop, no spots) | The task is **skipped**. The later tasks that need it are skipped, and the **unmount still runs**. The queue goes on with the next sample. |
 | A method raises | It is logged as "*label* failed". `found_spots` becomes `False` and the task is **skipped** (`QueueSkipEntryException`). Same effect as above. |
-| A method raises an error with `abort_queue = True` | The **whole queue stops** (`QueueAbortedException`). The unmount of that sample does not run. `MurkoUnavailable` (defined both in `PX1MiniDiff` and in the generic `Murko.py`) is such an error: without murko no sample can be centred, so going on would only fail every sample. |
+| A method raises an error with `abort_queue = True` | The **whole queue stops** (`QueueAbortedException`). The unmount of that sample does not run. `MurkoUnavailable` (defined both in `PX1MiniDiff` and in the generic `Murko.py`) is such an error, as is `DarkView` (no light on the camera): without murko no sample can be centred, so going on would only fail every sample. |
 | The pin is not on the goniometer after the load | The sample and all its tasks are skipped. |
 
-A failed optical centring does not skip the grid scan: the grid scan does not need spots,
-and it decides from what it sees. The tasks that *need spots* depend only on the result of
-the grid scan and of the tasks after it.
+A lost sample is never scanned: when the positioning fails, or both centrings do, the
+grid scan is skipped and the sample unmounted. A centring that fails at zoom 1 is made up
+for by one that succeeds at zoom 2. Without a loop or a crystal no grid is drawn.
 
 ## The data collection
 
@@ -490,7 +520,8 @@ scanned and analysed as before.
 
 1. Subclass `AbstractUnattendedCollect` and implement the four abstract methods:
    `optical_centring(context, zoom)`, `grid_scan(context)`, `line_scan(context, index)`,
-   `finalize_centring(context)`. Return `False` when there is nothing to go on with.
+   `finalize_centring(context)`; and `positioning(context)` when the mount does not bring
+   the sample into view. Return `False` when there is nothing to go on with.
    Raise an exception with `abort_queue = True` when the queue cannot go on at all.
 2. `grid_scan` must set `context["found_spots"]`. `finalize_centring` must leave the
    position to collect at in `context["centred_position"]`; `add_point(context)` does both
@@ -562,11 +593,13 @@ The mockup beamline (`configuration/mockup/qt/beamline_config.yml`) loads
   means the light did not get there: check the light device.
 
 **Every task after the grid scan is skipped**
-- The grid scan found no spots. Look at `No result from mesh analysis` in the log and at
+- The positioning or both centrings failed: the message says which. Or the grid scan found no spots. Look at `No result from mesh analysis` in the log and at
   the heat map in the report.
 
 **The queue stopped on the first centring**
-- Murko is not reachable (`MurkoUnavailable`). Start murko and run the queue again.
+- The camera view is dark (`DarkView`): check the light.
+- Murko is used (`centring_finder`) and not reachable (`MurkoUnavailable`). Start murko and
+  run the queue again.
 
 **A centring "did not finish in 120 s" / "previous centring still running"**
 - `run_optical_centring` will not start a centring while another runs, and it gives each
