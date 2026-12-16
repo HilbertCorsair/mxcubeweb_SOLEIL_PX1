@@ -280,7 +280,7 @@ sample. It has one child per step, in the order of `UNATTENDED_TASKS` in
 | 1 | Positioning | `positioning(context)` | – | Zoom 1. Finds the pin, brings its tip to the beam and onto the omega axis (see below). |
 | 2 | Centring (zoom 1) | `optical_centring(context, zoom=1)` | `positioning` | One 360° turn of omega, the loop to the beam. |
 | 3 | Centring (zoom 2) | `optical_centring(context, zoom=2)` | `positioning` | One 360° turn the other way, the crystals (or else the loop) to the beam, the loop face on. |
-| 4 | Grid scan | `grid_scan(context)` | `optical_centring` | Draws a grid on the crystals or the loop and sets the X-ray transmission. Takes snapshots and starts the report, then runs the mesh scan and spot finding. Moves to the best cell and sets `context["found_spots"]`. |
+| 4 | Grid scan | `grid_scan(context)` | `positioning`, `optical_centring` | Draws a grid on the crystals or the loop and sets the X-ray transmission. Takes snapshots and starts the report, then runs the mesh scan and spot finding. Moves to the best cell and sets `context["found_spots"]`. |
 | 5 | Line scan 1 | `line_scan(context, index=0)` | `found_spots` | Helical scan at omega + 120°, spot finding, best position along the line. |
 | 6 | Line scan 2 | `line_scan(context, index=1)` | `found_spots` | The same at omega + 240°. |
 | 7 | Finalize centring | `finalize_centring(context)` | `found_spots` | Fits the mesh and line results, moves to the centred position and registers it. Saves the report image, then stores the position in `context["centred_position"]`. |
@@ -369,7 +369,7 @@ before (`PX1MiniDiff.position`, `px1_center_scan`).
    positioning fails.
 3. **Follow** the pin to its far end: where it leaves the view goes to the beam, until the
    tip shows and is on the beam.
-4. **Quarter turn**: gives the depth. The tip goes onto the omega axis, where it stays in
+4. **Quarter turn**: the tip standing still at both ends gives the depth. The tip goes onto the omega axis, where it stays in
    view and in focus at every omega.
 5. **Zoom 1**, 360°: the loop. If it fails, the sample is positioned again and omega turned
    the other way.
@@ -396,6 +396,7 @@ and the next sample's mount is a chained load, which saves one robot trip per sa
 | A method returns `False` (no loop, no spots) | The task is **skipped**. The later tasks that need it are skipped, and the **unmount still runs**. The queue goes on with the next sample. |
 | A method raises | It is logged as "*label* failed". `found_spots` becomes `False` and the task is **skipped** (`QueueSkipEntryException`). Same effect as above. |
 | A method raises an error with `abort_queue = True` | The **whole queue stops** (`QueueAbortedException`). The unmount of that sample does not run. `MurkoUnavailable` (defined both in `PX1MiniDiff` and in the generic `Murko.py`) is such an error, as is `DarkView` (no light on the camera): without murko no sample can be centred, so going on would only fail every sample. |
+| A software error (`TypeError`, `AttributeError`, `NameError`, `LookupError`) | The **whole queue stops** too, the sample left mounted: every sample would fail, and be unmounted, the same way. |
 | The pin is not on the goniometer after the load | The sample and all its tasks are skipped. |
 
 A lost sample is never scanned: when the positioning fails, or both centrings do, the
