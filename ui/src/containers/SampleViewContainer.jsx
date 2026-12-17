@@ -16,6 +16,7 @@ import BeamlineSetupContainer from './BeamlineSetupContainer';
 import SampleQueueContainer from './SampleQueueContainer';
 import UserMessage from '../components/Notify/UserMessage';
 import ChatPanel from '../components/Chat/ChatPanel';
+import ProposalRegistry from '../components/ProposalRegistry/ProposalRegistry';
 import { QUEUE_RUNNING } from '../constants';
 import DefaultErrorBoundary from './DefaultErrorBoundary';
 import { syncWithCrims } from '../actions/sampleGrid';
@@ -116,6 +117,11 @@ class SampleViewContainer extends Component {
             nothing sits under the video */}
         <div className={styles.layout}>
           <aside className={styles.side}>
+            {this.props.isStaff && (
+              <DefaultErrorBoundary>
+                <ProposalRegistry />
+              </DefaultErrorBoundary>
+            )}
             <DefaultErrorBoundary>
               <div className={motorInputStyles.container}>
                 <label className={motorInputStyles.label} htmlFor="PhaseInput">
@@ -297,6 +303,7 @@ function mapStateToProps(state) {
     cellCounting: state.taskForm.defaultParameters.mesh.cell_counting,
     cellSpacing: state.taskForm.defaultParameters.mesh.cell_spacing,
     remoteAccess: state.remoteAccess,
+    isStaff: state.login.user.role === 'staff',
     uiproperties: state.uiproperties,
     taskForm: state.taskForm,
     mode: state.general.mode,

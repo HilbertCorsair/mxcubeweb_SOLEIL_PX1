@@ -1,0 +1,89 @@
+.registry {
+  margin-bottom: 1em;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.toggle {
+  composes: btnClean from '../../utils.module.css';
+  padding: 0;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.addBtn {
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.4rem;
+}
+
+.body {
+  margin-top: 0.35rem;
+}
+
+.list {
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 0.2rem 0.4rem;
+  border-left: 3px solid #adb5bd;
+  border-bottom: 1px solid var(--bs-border-color);
+  font-size: 0.8rem;
+}
+
+.item[data-status='active'] {
+  border-left-color: #198754;
+}
+
+.item[data-status='upcoming'] {
+  border-left-color: #0d6efd;
+}
+
+.number {
+  font-weight: bold;
+}
+
+.status {
+  color: #6c757d;
+}
+
+.item[data-status='active'] .status {
+  color: #198754;
+}
+
+.item[data-status='upcoming'] .status {
+  color: #0d6efd;
+}
+
+.date {
+  flex: 1 0 100%;
+}
+
+.note,
+.error {
+  margin: 0.35rem 0 0;
+  color: #6c757d;
+  font-size: 0.8rem;
+}
+
+.error {
+  color: #b02a37;
+}
+
+.glass {
+  background: rgb(255 255 255 / 65%);
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 0.75rem;
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 30%);
+  backdrop-filter: blur(12px);
+}
