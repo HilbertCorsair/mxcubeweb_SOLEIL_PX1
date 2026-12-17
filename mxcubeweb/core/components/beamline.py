@@ -73,6 +73,11 @@ class Beamline(ComponentBase):
 
         diffractometer = HWR.beamline.diffractometer
         diffractometer.connect("phaseChanged", signals.diffractometer_phase_changed)
+        reconstruction = getattr(diffractometer, "reconstruction", None)
+        if reconstruction:
+            reconstruction.connect(
+                "reconstructionChanged", signals.reconstruction_changed
+            )
 
     def get_aperture(self):
         """

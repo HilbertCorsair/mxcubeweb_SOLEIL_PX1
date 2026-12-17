@@ -111,7 +111,8 @@ centring timeout (`optical_centring_timeout`, 120 s) are class attributes of
 `git pull` never changes it. Every change made in
 `mxcubecore/configuration/soleil_px1/` must also be made there by hand: the
 `unattended_collect` and `mesh_result_format` lines in `beamline_config.yml`,
-`px1-unattended-collect.xml` and `px1-xray-centring.xml`.
+`px1-unattended-collect.xml` and `px1-xray-centring.xml`; for the 3D model,
+`px1-reconstruction.xml` and the `reconstruction` line of `minidiff.xml`.
 
 ## How it is built
 
@@ -167,6 +168,7 @@ update the browser.
 ║   Positioning         positioning         –           –                                       ║
 ║   Centring (zoom 1)   optical_centring    zoom=1      positioning                             ║
 ║   Centring (zoom 2)   optical_centring    zoom=2      positioning                             ║
+║   Reconstruction (zoom 3, 4, 5)  reconstruction  zoom=3…5   positioning, optical_centring     ║
 ║   Grid scan           grid_scan           –           optical_centring ← sets found_spots     ║
 ║   Line scan 1 / 2     line_scan           index=0/1   found_spots                             ║
 ║   Finalize centring   finalize_centring   –           found_spots ← sets centred_position     ║
@@ -280,6 +282,7 @@ sample. It has one child per step, in the order of `UNATTENDED_TASKS` in
 | 1 | Positioning | `positioning(context)` | – | Zoom 1. Finds the pin, brings its tip to the beam and onto the omega axis (see below). |
 | 2 | Centring (zoom 1) | `optical_centring(context, zoom=1)` | `positioning` | One 360° turn of omega, the loop to the beam. |
 | 3 | Centring (zoom 2) | `optical_centring(context, zoom=2)` | `positioning` | One 360° turn the other way, the crystals (or else the loop) to the beam, the loop face on. |
+| – | Reconstruction (zoom 3), (zoom 4), (zoom 5) | `reconstruction(context, zoom)` | `positioning`, `optical_centring` | Only at the `zooms` of `px1-reconstruction.xml`, skipped otherwise. One slow 360° turn for the 3D model, the crystal back to the beam if it is off. Its failure never costs the sample. |
 | 4 | Grid scan | `grid_scan(context)` | `positioning`, `optical_centring` | Draws a grid on the crystals or the loop and sets the X-ray transmission. Takes snapshots and starts the report, then runs the mesh scan and spot finding. Moves to the best cell and sets `context["found_spots"]`. |
 | 5 | Line scan 1 | `line_scan(context, index=0)` | `found_spots` | Helical scan at omega + 120°, spot finding, best position along the line. |
 | 6 | Line scan 2 | `line_scan(context, index=1)` | `found_spots` | The same at omega + 240°. |
@@ -378,6 +381,31 @@ before (`PX1MiniDiff.position`, `px1_center_scan`).
 
 Each turn goes the other way than the one before. Each move is checked against the axis
 limits, then against the position reached.
+
+#### The virtual reconstruction
+
+Every turn also refines one 3D model of the sample, drawn live in the **Virtual
+reconstruction** tab. There is nothing to start: the model begins with the zoom 1 turn, and
+goes on being refined in its own process (`reconstruction_worker.py`) until it gains no more
+information or the next sample comes.
+
+- The model is fixed to the sample, in mm. The reference point is the point of the omega
+  axis on the beam. Moving the goniometer moves that point, not the voxels.
+- Each voxel has a probability for each class: base, stem, loop wire, frozen liquid, crystal,
+  ice, background. What each class looks like, where it is and what it touches are three
+  tables at the top of `reconstruction.py` (`ONTOLOGY`, `REGIONS`, `TOUCHES`).
+- After a turn at zoom 3, 4 or 5, the crystal is put back on the beam only if it is off by more than
+  5 µm **and** by more than twice what the model is unsure by. Over 0.1 mm the model is
+  not believed.
+- It is kept in Redis (`mxcube:px1:reconstruction`), for one day. Without Redis the centring
+  is the same, and the tab says what is wrong.
+- The figures of each turn are in the log (`[3D] zoom …`) and in the tab: voxel size,
+  sharpness of the optics, radius of the circle the crystal describes, bits gained.
+- What no camera tells: hollows that never show in the outline, and exact places inside the
+  drop, whose surface bends the light.
+
+To replay saved turns, in the order they were made:
+`python -m mxcubecore.HardwareObjects.SOLEIL.PX1.reconstruction scan_*.npz`.
 
 ### 3. Unmount, and the next sample
 
@@ -624,6 +652,7 @@ mxcubeweb:
 | `ui/src/components/SampleQueue/UnattendedCollectItem.jsx` | the group in the queue panel |
 | `ui/src/containers/ConfirmCollectDialog.jsx` | sets automatic centring for an unattended run |
 | `ui/src/constants.js` | task states, `groupSummary`, `groupedTasks` |
+| `mxcubeweb/routes/reconstruction.py`, `ui/src/components/Reconstruction/` | the Virtual reconstruction tab |
 
 mxcubecore:
 
@@ -640,6 +669,8 @@ mxcubecore:
 | `mxcubecore/HardwareObjects/SOLEIL/PX1/PX1UnattendedCollect.py` | PX1 implementation |
 | `mxcubecore/HardwareObjects/SOLEIL/PX1/PX1XrayCentring.py` | optical centring, grid and line scans, fit, report |
 | `mxcubecore/HardwareObjects/SOLEIL/PX1/PX1MiniDiff.py` | zoom, murko centring, `MurkoUnavailable` |
+| `mxcubecore/HardwareObjects/SOLEIL/PX1/reconstruction.py` | the 3D model: classes, alignment, Bayes' update |
+| `mxcubecore/HardwareObjects/SOLEIL/PX1/PX1Reconstruction.py`, `reconstruction_worker.py` | its hardware object and its process |
 | `mxcubecore/HardwareObjects/mockup/UnattendedCollectMockup.py` | mockup implementation |
 | `mxcubecore/configuration/soleil_px1/px1-unattended-collect.xml` | PX1 configuration |
 | `test/pytest/test_unattended_collect.py` | tests |

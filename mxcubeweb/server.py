@@ -237,6 +237,9 @@ class Server:
         from mxcubeweb.routes.mockups import init_route as init_mockups_route
         from mxcubeweb.routes.queue import init_route as init_queue_route
         from mxcubeweb.routes.ra import init_route as init_ra_route
+        from mxcubeweb.routes.reconstruction import (
+            init_route as init_reconstruction_route,
+        )
         from mxcubeweb.routes.samplecentring import init_route as init_sampleview_route
         from mxcubeweb.routes.samplechanger import (
             init_route as init_samplechanger_route,
@@ -276,6 +279,10 @@ class Server:
         Server._register_route(init_queue_route, mxcube, f"{url_root_prefix}/queue")
 
         Server._register_route(init_ra_route, mxcube, f"{url_root_prefix}/ra")
+
+        Server._register_route(
+            init_reconstruction_route, mxcube, f"{url_root_prefix}/reconstruction"
+        )
 
         Server._register_route(
             init_sampleview_route,

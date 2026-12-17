@@ -13,6 +13,7 @@ import EquipmentContainer from '../containers/EquipmentContainer';
 import RemoteAccessContainer from '../containers/RemoteAccessContainer';
 import HelpContainer from '../containers/HelpContainer';
 import DataViewer from './DataViewer/DataViewer';
+import Reconstruction from './Reconstruction/Reconstruction';
 import Main from './Main';
 import LoadingScreen from './LoadingScreen/LoadingScreen';
 
@@ -49,6 +50,10 @@ const router = createBrowserRouter([
           {
             path: 'data',
             element: <DataViewer />,
+          },
+          {
+            path: 'reconstruction',
+            element: <Reconstruction />,
           },
           {
             path: 'equipment',

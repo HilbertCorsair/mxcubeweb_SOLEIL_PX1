@@ -109,6 +109,11 @@ def data_viewer_live_frame(announcement):
     server.emit("data_viewer_live", announcement, namespace="/hwr")
 
 
+def reconstruction_changed(told):
+    """A new version of the 3D model of the sample: {version, sample}."""
+    server.emit("reconstruction_changed", told, namespace="/hwr")
+
+
 def harvester_state_changed(*args):
     new_state = args[0]
     state_str = HarvesterState.STATE_DESC.get(new_state, "Unknown").upper()

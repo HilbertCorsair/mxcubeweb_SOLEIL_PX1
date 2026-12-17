@@ -1,0 +1,160 @@
+/* Virtual reconstruction tab: the sample lit on a black stage, as in the
+   Data vis. tab, its controls on a panel beside it. */
+
+.app {
+  --panel: #11161d;
+  --line: #222b37;
+  --ink: #e6eaf0;
+  --mute: #8a94a6;
+  --accent: #4cc9f0;
+
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  background: #05070a;
+  color: var(--ink);
+  font-size: 13px;
+  border-radius: 6px;
+  overflow: hidden;
+  color-scheme: dark;
+}
+
+.stage {
+  position: relative;
+  min-height: 320px;
+}
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: 2rem;
+  text-align: center;
+  color: var(--mute);
+}
+
+.scale {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.scale span {
+  display: block;
+  height: 6px;
+  margin-bottom: 4px;
+  border: 1px solid var(--ink);
+  border-top: 0;
+}
+
+.side {
+  padding: 14px 16px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.side h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.side h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.side section {
+  margin-bottom: 18px;
+}
+
+.part {
+  display: grid;
+  grid-template-columns: 12px 1fr 92px 62px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.part i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.part input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.part output {
+  text-align: right;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.buttons button {
+  padding: 4px 10px;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.buttons button:hover,
+.buttons button:focus-visible,
+.buttons button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.buttons button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.figures {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.figures th,
+.figures td {
+  padding: 3px 0 3px 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+
+.figures th {
+  font-weight: 400;
+  color: var(--mute);
+  cursor: help;
+}
+
+.note {
+  margin: 8px 0 0;
+  color: var(--mute);
+}
+
+.warning {
+  color: #f7b538;
+}
+
+@media (max-width: 900px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(320px, 1fr) auto;
+    overflow-y: auto;
+  }
+}
